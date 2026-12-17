@@ -325,8 +325,8 @@ python scripts/benchmark_pi05_fp_w8a8.py \
 uint8을 포함하며 `allow_pickle=False`로 읽는다. prompt는 `--prompt` 값으로 두 모델에 동일하게 준다.
 동일한 관측 하나를 반복하므로 데이터셋 전체의 latency 분포를 측정한 결과도 아니다.
 
-FP 준비가 불가능한 서버에서 W8A8의 부분 결과만 남기는 명령은 다음과 같다.
-완전한 비교가 아니므로 의도적으로 종료 코드가 0이 아니며 speedup을 계산하지 않는다.
+FP 준비가 불가능한 서버에서는 W8A8을 단독으로 검증할 수 있다.
+W8A8 검증에 성공하면 종료 코드는 0이고 FP와 비교 상태는 `not_measured`로 남는다.
 
 ```bash
 python scripts/benchmark_pi05_fp_w8a8.py \
@@ -337,11 +337,11 @@ python scripts/benchmark_pi05_fp_w8a8.py \
 
 | CLI 인자 | 기본값 / 의미 |
 | --- | --- |
-| `--fp-checkpoint` | 생략 가능. 공식 PyTorch FP 로컬 디렉터리. 없으면 FP `not_run` |
+| `--fp-checkpoint` | 생략 가능. 공식 PyTorch FP 로컬 디렉터리. 없으면 FP `not_measured` |
 | `--w8a8-checkpoint` | 필수. 공개 180계층 manifest와 `model.safetensors`, assets가 있는 로컬 디렉터리 |
 | `--output-dir` | 필수. 새 경로 또는 비어 있는 결과 디렉터리 |
 | `--fp-id` | `gs://openpi-assets/checkpoints/pi05_libero`; 출처 식별자 |
-| `--w8a8-id` | `fatdove/pi05-libero-w8a8`; 출처 식별자 |
+| `--w8a8-id` | `fatdove/pi05-libero-w8a8`; 기본 ID는 공개 manifest 검증을 적용하므로 자체 export에는 별도 ID를 지정 |
 | `--fp-revision`, `--w8a8-revision` | 기본 `null`; 실제 준비한 가중치의 알려진 revision을 선언 |
 | `--device` | `cuda:0`; 두 모델에 같은 장치 사용 |
 | `--observation` | 생략 시 synthetic smoke; 지정 시 기존 검증 형식의 LIBERO NPZ |
@@ -385,12 +385,13 @@ JAX는 CPU로 고정하여 전처리 import가 별도의 GPU 메모리를 예약
   assets/manifest/tokenizer/Hub cache 중복 사본은 합산하지 않는다. 두 가중치 크기가 확인되면
   감소 비율과 압축 배율을 남기며 디스크 직렬화 dtype과 런타임 dtype은 구분한다.
 
-최종 결과 파일은 `--output-dir` 아래 세 개다.
+최종 결과 파일은 `--output-dir` 아래에 저장된다.
 
 | 파일 | 내용 |
 | --- | --- |
 | `summary.json` | 측정 시각/Git SHA, Python/PyTorch/CUDA/BitBLAS/GPU 환경, checkpoint 출처/revision, 입력·noise·dtype·compile·추론 설정, 모델별 검사/실패 단계, 시간·VRAM·크기와 비교 |
 | `latency.csv` | `model,phase,iteration,latency_ms`; 첫 추론, warmup, 측정 호출을 모두 기록. 통계는 측정 phase만 사용 |
+| `summary.csv` | 모델별 검증 상태, 추론시간·VRAM·크기와 비교 요약 |
 | `benchmark.log` | 실행 과정, 경고, 오류 및 traceback |
 
 성공 판단은 exit 0, 두 모델의 실제 추론 완료, 출력 shape `(10, 7)`과 전체 action 유한성,
@@ -405,7 +406,7 @@ instruction을 직접 검증했다는 뜻은 아니다. 커널 사용을 확인�
 
 - **FP 로딩 실패:** 로컬 `model.safetensors` 유무, 공식 converter/config, tied weights,
   assets의 `physical-intelligence/libero/norm_stats.json`을 확인한다. `params/`만 있으면
-  공식 변환을 별도 준비하거나 FP `not_run`을 유지한다. JAX 결과로 speedup을 채우지 않는다.
+  공식 변환을 별도 준비하거나 FP `not_measured`를 유지한다. JAX 결과로 speedup을 채우지 않는다.
 - **W8A8 로딩 실패:** 고정 revision, 원본 180계층 manifest, 전체 가중치 다운로드 완료 여부,
   strict key/shape/scale 검사와 정규화 자산을 확인한다. Expert attention을 추가로 양자화하거나
   252계층 후보로 대체하지 않는다. 서로 다른 정규화 통계는 공정 비교 검사를 통과하지 못한다.
@@ -415,7 +416,7 @@ instruction을 직접 검증했다는 뜻은 아니다. 커널 사용을 확인�
 - **BitBLAS build/packing/probe 오류:** 앞 절의 커널 검사부터 다시 확인한다. PyTorch/CUDA/driver,
   BitBLAS/TVM 버전, GPU target, toolkit/compiler와 마지막 계층 traceback을 보존한다.
   probe가 통과해도 실제 입력 token M에서 추가 compile/오류가 발생할 수 있다.
-- **부분 결과/종료 코드:** FP 부재, 모델 실패, 비교 조건 불일치에서 nonzero는 예상 동작이다.
+- **부분 결과/종료 코드:** 모델 실패 또는 요청한 FP 비교 조건 불일치에서는 0이 아닌 종료 코드가 반환된다.
   `summary.json`과 로그를 확인하고 원인을 해결한 뒤 새 출력 디렉터리로 다시 실행한다.
 
 Windows 검증은 Python 문법, `--help`, 통계/speedup/JSON/CSV 및 가능한 CPU 회귀에 한정한다.

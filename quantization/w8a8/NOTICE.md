@@ -18,6 +18,9 @@
   the actual tied lm_head/embedding pair before restoring either omitted alias,
   rejects conflicting tied values, and retains expected persistent buffers.
 - `scripts/inspect_w8a8.py` is a new diagnostic entry point, not the external LIBERO evaluator.
+- The GPU handoff adds per-layer operator call and dtype counters, TIR runtime
+  checks, and BitBLAS/TVM initialization diagnostics. The benchmark retains the
+  public manifest check and supports local custom exports with a distinct ID.
 - Existing OpenPI `LICENSE` and `LICENSE_GEMMA.txt` remain applicable and unchanged.
 - BitBLAS is an external runtime dependency, not vendored here. Its upstream project
   is [microsoft/BitBLAS](https://github.com/microsoft/BitBLAS) (MIT).
