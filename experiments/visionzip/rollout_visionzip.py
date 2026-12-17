@@ -12,7 +12,7 @@ from openpi_client import image_tools
 from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
 
-REPO = Path("/data/intern01/openpi0.5-pruning")
+REPO = Path(__file__).resolve().parents[2]
 MAX_STEPS = 520
 SETTLE_STEPS = 10
 REPLAN_STEPS = 5
@@ -132,6 +132,31 @@ def run_episode(args, mode, suite, example, client, out):
                         raise RuntimeError("행동에 NaN 또는 Inf가 있습니다.")
 
                     metrics = dict(response["benchmark_metrics"])
+                    if args.save_diagnostics:
+                        diagnostic_path = out / f"{mode}_query_{queries:04d}.npz"
+                        with diagnostic_path.open("xb") as diagnostic_file:
+                            np.savez_compressed(
+                                diagnostic_file,
+                                **{
+                                    "observation/image": request["observation/image"],
+                                    "observation/wrist_image": request[
+                                        "observation/wrist_image"
+                                    ],
+                                    "observation/state": request["observation/state"],
+                                    "prompt": np.asarray(prompt),
+                                    "actions": actions,
+                                    "control_step": np.asarray(step),
+                                    "query_id": np.asarray(queries),
+                                    "mode": np.asarray(mode),
+                                    "task_id": np.asarray(args.task_id),
+                                    "initial_state_id": np.asarray(args.init_id),
+                                    "episode_seed": np.asarray(args.seed),
+                                    "executed_action_limit": np.asarray(REPLAN_STEPS),
+                                    "benchmark_metrics_json": np.asarray(
+                                        json.dumps(metrics, ensure_ascii=False)
+                                    ),
+                                },
+                            )
                     expected_base = 256 if mode == "dense" else 128
                     if (
                         metrics["mode"] != mode
@@ -197,7 +222,7 @@ def run_episode(args, mode, suite, example, client, out):
             env.close()
 
 
-def main():
+def main(*, save_diagnostics=False):
     parser = argparse.ArgumentParser()
     parser.add_argument("--task-id", type=int, default=0)
     parser.add_argument("--init-id", type=int, default=0)
@@ -210,6 +235,7 @@ def main():
         default=["dense", "merge128"],
     )
     args = parser.parse_args()
+    args.save_diagnostics = save_diagnostics
 
     client = WebsocketClientPolicy("127.0.0.1", args.port)
     metadata = client.get_server_metadata()
@@ -228,8 +254,9 @@ def main():
         raise ValueError("잘못된 task 번호입니다.")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+    run_kind = 'diagnostic' if save_diagnostics else 'rollout'
     out = Path("/home/intern01/vla_lab/outputs/visionzip") / (
-        f"rollout_{stamp}"
+        f"{run_kind}_{stamp}"
     )
     out.mkdir(parents=True, exist_ok=False)
     print("결과 폴더:", out, flush=True)
