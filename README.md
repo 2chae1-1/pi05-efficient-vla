@@ -4,7 +4,7 @@ VLA 모델 경량화를 주제로 진행한 팀 스터디 프로젝트입니다.
 
 LIBERO 시뮬레이션을 비롯한 실험에서 모델 파라미터 수, 추론 시간, GPU 메모리, 행동 오차, 작업 성공률을 비교해 각 기법의 효과와 한계를 살펴보았습니다. 이 저장소는 제가 담당한 분야의 기술 분석, 구현 과정, 실험 결과를 정리한 개인 프로젝트 기록입니다.
 
-**실험 환경** · PyTorch · OpenPI π0.5 · NVIDIA T400 · LIBERO
+**아래 지표의 실험 환경** · PyTorch · OpenPI π0.5 · NVIDIA T400 · LIBERO
 
 | **27.9%**<br>Policy Latency Reduction | **5.01%**<br>Model Parameter Reduction | **17.33%**<br>Holdout Action RMSE Reduction |
 | --- | --- | --- |
@@ -22,13 +22,13 @@ LIBERO 시뮬레이션을 비롯한 실험에서 모델 파라미터 수, 추론
 
 | 담당 분야 | 기술 분석 및 실험 |
 | --- | --- |
-| **Quantization** | W8A8의 출력 채널별 INT8 가중치와 동적 INT8 활성값 양자화 방식을 분석하고, 공개 체크포인트의 호환성을 검토했습니다. OpenPI-DuQuant를 참고해 BitBLAS 실행 경로를 통합하고 GPU 커널 초기화와 실행 문제를 분석했습니다. CPU에서는 Gemma FFN 한 층의 동적 INT8 실험을 진행했습니다. [W8A8 실행 경로](quantization/w8a8/README.md) · [공개 체크포인트](quantization/w8a8/PUBLIC_CHECKPOINT.md) · [CPU FFN INT8](experiments/cpu_ffn_int8/) |
+| **Quantization** | W8A8의 출력 채널별 INT8 가중치와 동적 INT8 활성값 양자화를 분석했습니다. 공개 π0.5 W8A8 체크포인트의 180개 Linear 계층을 Strict Load하고, OpenPI-DuQuant를 참고해 BitBLAS 실행 경로를 통합했습니다. 초기 커널 준비에서 `torch_func` 오류가 발생했고, 후속 RTX A6000 실행에서는 180개 INT8 계층의 실제 커널 호출이 기록됐습니다. CPU에서는 별도로 Gemma FFN 한 층의 동적 INT8 실험을 진행했습니다. [W8A8 실행 경로](quantization/w8a8/README.md) · [공개 체크포인트](quantization/w8a8/PUBLIC_CHECKPOINT.md) · [CPU FFN INT8](experiments/cpu_ffn_int8/) |
 | **Structured Pruning** | Gemma 언어 FFN, SigLIP Vision FFN, Action Expert FFN에 구조적 프루닝을 적용했습니다. 1,080개 조건의 Layer-wise Sensitivity Analysis를 바탕으로 Action Expert의 동일 제거 예산에서 균일·비균일 배분을 비교했습니다. Gemma와 Action Expert용 압축 체크포인트 저장·복원 경로는 소형 CPU 모델로 검증했습니다. [FFN 프루닝 및 복원](pruning/README.md) · [SigLIP FFN](docs/pi05_libero_vision_ffn.md) · [레이어 민감도](experiments/ffn_layer_sensitivity/) |
 | **Vision Token Compression** | Average·Max Pooling을 비교하고 VisionZip 기반 토큰 선택·병합을 적용했습니다. SigLIP Attention을 바탕으로 선택 토큰과 병합 기준점을 시각화하고, 압축에 따른 행동 변화와 LIBERO 작업 성공률을 분석했습니다. [Pooling 비교](docs/pi05_libero_vision_pooling.md) · [VisionZip 실험](experiments/visionzip/) · [행동 비교와 토큰 시각화](docs/research_evidence.md#visionzip-폐루프-평가) |
 
 팀의 다른 구성원은 Knowledge Distillation, SmolVLA 기반 Architecture Optimization, CUDA Optimization을 담당했습니다.
 
-평가에는 LIBERO를 사용했고, 토큰 압축과 W8A8 경로에는 각각 VisionZip과 OpenPI-DuQuant 및 BitBLAS를 참고했습니다. [OpenPI 원문](README_UPSTREAM.md) · [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [VisionZip 논문](https://arxiv.org/abs/2412.04467) · [VisionZip 코드](https://github.com/JIA-Lab-research/VisionZip) · [W8A8 출처](quantization/w8a8/NOTICE.md)
+폐루프 평가에는 LIBERO를 사용했고, 토큰 압축과 W8A8 경로에는 각각 VisionZip과 OpenPI-DuQuant 및 BitBLAS를 참고했습니다. [OpenPI 원문](README_UPSTREAM.md) · [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [VisionZip 논문](https://arxiv.org/abs/2412.04467) · [VisionZip 코드](https://github.com/JIA-Lab-research/VisionZip) · [W8A8 출처](quantization/w8a8/NOTICE.md)
 
 ## 주요 실험 결과 및 최적화 방향
 
@@ -59,7 +59,11 @@ LIBERO 시뮬레이션을 비롯한 실험에서 모델 파라미터 수, 추론
 
 공식 PyTorch 설정과 체크포인트를 준비한 뒤 Lightweight 가이드에서 `original`과 `final`의 실행·평가 절차를 확인할 수 있습니다. 통합 설정과 과거 VisionZip·민감도 실험은 이산 상태 입력 설정이 다르므로 재현 시 프롬프트 구성을 확인해야 합니다. [PyTorch 설정](README_UPSTREAM.md#pytorch-support) · [체크포인트](README_UPSTREAM.md#model-checkpoints) · [실행 가이드](docs/pi05_libero_lightweight.md)
 
-VisionZip·Action Expert·Pooling 후보의 수치는 통합 이전 실험 보고서의 집계입니다. 상세 기록에는 통합 코드의 CPU 검사와 당시 BitBLAS 준비 오류를 함께 정리했습니다. 통합 환경의 W8A8 GPU 가속과 실제 로봇·Jetson 성능은 미확인입니다. [검증 범위와 재현 조건](docs/research_evidence.md#검증-범위와-재현-조건)
+VisionZip·Action Expert·Pooling 후보의 수치는 통합 이전 실험 보고서의 집계입니다. 상세 기록에는 통합 코드의 CPU 검사도 정리했습니다. 실제 로봇·Jetson 성능은 미확인입니다. [검증 범위와 재현 조건](docs/research_evidence.md#검증-범위와-재현-조건)
+
+별도 RTX A6000 W8A8 실행 기록의 합성 입력 지연은 **평균 589.96 ms · P50 640.82 ms · P95 662.52 ms**였습니다. PyTorch Peak Allocated는 **5.195 GiB**, Reserved는 **5.334 GiB**였습니다. 이 수치의 검증 범위는 합성 입력 추론이며, W8A8의 LIBERO 폐루프 성능은 미확인입니다. NVML 측정 실패로 전체 GPU VRAM 사용량은 확인하지 못했습니다.
+
+2026년 11월 4일 기록에는 W8A8 추론 시간이 FP 기준의 2배 이상이었다는 잠정 관찰이 있습니다. FP 원시 결과와 실행 조건을 독립적으로 재확인하지 못해 확정적인 비교 수치로 사용하지 않았습니다. 활성값 양자화, 스케일 적용, BitBLAS 커널 실행 비용을 가능한 지연 요인으로 검토했습니다. 지연 원인은 미확정이며, 추론 가속이나 GPU 메모리 절감 효과는 입증되지 않았습니다. [W8A8 실행 기록과 기술적 한계](docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
 
 ## 라이선스
 

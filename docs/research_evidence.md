@@ -84,9 +84,27 @@ p10에서 Max의 지연 중앙값은 Avg보다 **11.5%** 짧았고, 폐루프 30
 | 통합 추론 | [카메라 선택](../src/openpi/models_pytorch/pi0_pytorch_test.py), [전체 시점 Pooling](../src/openpi/models_pytorch/pi0_all_camera_pooling_test.py), [Prefix·KV Cache](../src/openpi/models_pytorch/pi0_vision_pooling_cache_test.py) 회귀 검사가 있습니다. [카메라 가이드](pytorch_inactive_images.md#cpu-verification)에는 해당 시점의 CPU fixture에서 신규 18개 및 기존 4개 사례가 통과한 기록이 있습니다. 이번 문서 작업에서는 통합 리비전에서 회귀 검사나 과거 서버 실험을 다시 실행하지 않았습니다. |
 | FFN 프루닝 | [CPU fixture 보고](../pruning/verification/cpu_tests.json)에 소형 모델 저장·복원 등을 포함한 31개 검사 통과 기록이 있습니다. [사전 점검 보고](../pruning/verification/report.json)의 공식 체크포인트 검사는 미검증 상태입니다. 과거 모델 측정과 현재 CPU fixture 검증은 비교 대상과 환경이 다릅니다. |
 | CPU FFN INT8 | Gemma FFN 한 층의 Linear를 동적 INT8로 바꿔 FP32 기준 출력과 비교하는 실험입니다. 소형 FFN에서 시작해 공식 가중치를 읽은 FFN, LIBERO 관측에서 수집한 첫 FFN 입력으로 비교하도록 구성했습니다. 전체 정책의 행동·성공률·추론 속도는 이 실험의 검증 범위 밖입니다. [CPU FFN INT8 실험](../experiments/cpu_ffn_int8/) |
-| W8A8 | 공개 후보는 **180개 Linear**, 로컬 내보내기 후보는 **252개 Linear**를 대상으로 합니다. 공개 모델 카드·manifest·정규화 통계·텐서 헤더의 출처를 기록하고 CPU 로더와 커널 진단 경로를 통합했습니다. 초기 실험 브리프에는 서버의 180계층 로딩 성공 보고와 BitBLAS 준비 중 발생한 오류가 함께 있습니다. 통합 환경에서 전체 GPU 로딩, BitBLAS 실행·가속, VRAM 개선, LIBERO 정확도의 검증 기록은 없습니다. [W8A8 가이드](../quantization/w8a8/README.md) · [공개 체크포인트 메타데이터](../quantization/w8a8/PUBLIC_CHECKPOINT.md) |
+| W8A8 | 공개 π0.5 W8A8 체크포인트는 **180개 Linear**, 로컬 내보내기 후보는 **252개 Linear**를 대상으로 합니다. 공개 모델 카드·manifest·정규화 통계·텐서 헤더의 출처를 기록하고 CPU 로더와 BitBLAS 실행·진단 경로를 통합했습니다. [W8A8 실행 기록과 기술적 한계](#w8a8-실행-기록과-기술적-한계) · [W8A8 가이드](../quantization/w8a8/README.md) · [공개 체크포인트 메타데이터](../quantization/w8a8/PUBLIC_CHECKPOINT.md) |
 
 통합 [`pi05_libero` 설정](../src/openpi/training/config.py)은 `discrete_state_input=False`이며, 과거 VisionZip·FFN 민감도 스크립트는 `True`를 사용합니다. 프롬프트 구성이 달라질 수 있으므로 재현 시 코드·체크포인트 버전, 정규화 파일·토크나이저, 장치 배치·정밀도, 입력 설정, 노이즈 시드와 Denoising 횟수를 고정합니다. 폐루프에서는 suite, 태스크, 초기 상태, 재계획 간격, 최대 스텝을 맞추고 성공 수·요청 수·에피소드 시간을 남깁니다. 원시 타임스탬프를 보존하면 워밍업을 제외한 중앙값과 P95도 다시 계산할 수 있습니다. [VisionZip 의존성 기록](../experiments/visionzip/reproducibility/)
+
+### W8A8 실행 기록과 기술적 한계
+
+초기 GPU 서버 기록에서는 공개 π0.5 W8A8 체크포인트의 **180개 Linear 계층을 Strict Load**하는 데 성공했고, BitBLAS 커널 준비 중 `Matmul` 객체에 `torch_func` 속성이 없다는 오류가 발생했습니다. [초기 GPU 실행 및 오류 진단](../GPU_HANDOFF.md#41-bitblas-010post1-커널-준비-오류-진단)
+
+후속 RTX A6000 W8A8 실행 요약에는 합성 입력 추론 중 **180개 INT8 계층 전부의 실제 BitBLAS 커널 호출**과 아래 측정값이 기록됐습니다.
+
+| 지표 | 측정값 |
+| --- | ---: |
+| Mean Latency | 589.96 ms |
+| P50 Latency | 640.82 ms |
+| P95 Latency | 662.52 ms |
+| PyTorch Peak Allocated | 5.195 GiB |
+| PyTorch Reserved | 5.334 GiB |
+
+메모리 수치는 PyTorch 할당기 기준입니다. NVML 측정 실패로 BitBLAS·TVM의 외부 할당을 포함한 전체 GPU VRAM 사용량은 확인하지 못했습니다. 합성 입력 실행의 검증 범위는 GPU 추론과 INT8 호출이며, W8A8의 LIBERO 폐루프 성공률은 미확인입니다. [벤치마크 및 메모리 계측](../scripts/benchmark_pi05_fp_w8a8.py)
+
+2026년 11월 4일 실험 기록에는 W8A8 추론 시간이 FP 기준의 **2배 이상**이었다는 잠정 관찰이 있습니다. 해당 FP 비교의 원시 결과와 실행 조건을 독립적으로 재확인하지 못해 확정적인 정량 비교로 사용하지 않았습니다. 활성값 양자화(Activation Quantization), 스케일 적용, BitBLAS 커널 실행 비용을 가능한 지연 요인으로 검토했으며 원인은 미확정입니다. W8A8 구현과 GPU 실행 경로 구축은 완료했으며, 추론 가속 및 GPU 메모리 절감 효과는 입증되지 않았습니다. 실험 브리프 §5.5.
 
 ## 출처와 라이선스 점검
 
