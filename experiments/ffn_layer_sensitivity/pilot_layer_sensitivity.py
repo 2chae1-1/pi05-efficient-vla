@@ -1,7 +1,7 @@
 """Forward-only, one-layer-at-a-time FFN sensitivity pilot. No training.
 
 Place in experiments/ffn_layer_sensitivity in the existing openpi checkout.
-Preflight uses only Python's standard library and never loads a model.
+Preflight checks resources and the OpenPI cache without loading a model.
 Measured latency is MASKED latency, not physical-pruning speedup.
 """
 from __future__ import annotations
@@ -20,13 +20,12 @@ import subprocess
 import sys
 from time import perf_counter
 
-UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
-LAB = Path("/home/intern01/vla_lab")
+LAB = Path(__file__).resolve().parents[2]
 VISIONZIP = Path(__file__).resolve().parents[1] / "visionzip"
 CAMPAIGN = LAB / "outputs/visionzip/campaign_init0_3_seed123/episodes.csv"
 DEFAULT_OBS = LAB / "outputs/visionzip/libero10_task0_init0_20261130T133739_824163Z/observation.npz"
-CHECKPOINT = Path("/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors")
-os.environ["CUDA_VISIBLE_DEVICES"] = UUID
+CHECKPOINT_DIR = os.environ.get("OPENPI_CHECKPOINT_DIR")
+CHECKPOINT = Path(CHECKPOINT_DIR).expanduser().resolve() / "model.safetensors" if CHECKPOINT_DIR else None
 os.environ["JAX_PLATFORMS"] = "cpu"
 os.environ["OMP_NUM_THREADS"] = "4"
 
@@ -37,7 +36,8 @@ def command(argv):
 
 def preflight(args):
     issues = []
-    report = {"python": sys.version, "gpu_uuid": UUID}
+    gpu_uuid = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    report = {"python": sys.version, "gpu_uuid": gpu_uuid}
     if sys.version_info < (3, 11):
         issues.append("Python 3.11 or newer required")
     try:
@@ -49,7 +49,8 @@ def preflight(args):
     except Exception as exc:
         issues.append(f"RAM check failed: {exc}")
     report["disk_free_gib"] = {}
-    for p in (LAB, Path("/data")):
+    disk_paths = (LAB, CHECKPOINT.parent) if CHECKPOINT and CHECKPOINT.parent.is_dir() else (LAB,)
+    for p in disk_paths:
         try:
             free = shutil.disk_usage(p).free / 1024**3
             report["disk_free_gib"][str(p)] = free
@@ -57,12 +58,24 @@ def preflight(args):
                 issues.append(f"Less than 2 GiB free: {p}")
         except Exception as exc:
             issues.append(f"Disk check failed: {p}: {exc}")
-    for p in (args.observation, CHECKPOINT,
-              CHECKPOINT.parent / "assets/physical-intelligence/libero/norm_stats.json",
-              Path("/home/intern01/.cache/openpi/big_vision/paligemma_tokenizer.model"),
-              VISIONZIP / "serve_visionzip.py",
-              VISIONZIP / "split_t400_timed.py",
-              VISIONZIP / "visionzip_runtime.py"):
+    if not args.observation.is_file():
+        issues.append(f"Missing observation: {args.observation}. Set LIBERO_OBSERVATION or --observation.")
+    if CHECKPOINT is None:
+        issues.append("Set OPENPI_CHECKPOINT_DIR to the local pi05_libero checkpoint directory.")
+    else:
+        for p in (CHECKPOINT, CHECKPOINT.parent / "assets/physical-intelligence/libero/norm_stats.json"):
+            if not p.is_file():
+                issues.append(f"OPENPI_CHECKPOINT_DIR is missing {p}")
+    try:
+        from openpi.shared.download import get_cache_dir
+
+        tokenizer = get_cache_dir() / "big_vision/paligemma_tokenizer.model"
+        if not tokenizer.is_file():
+            issues.append(f"Missing cached tokenizer: {tokenizer}. Check OPENPI_DATA_HOME.")
+    except (ImportError, OSError) as exc:
+        issues.append(f"OpenPI cache check failed: {exc}")
+    for name in ("serve_visionzip.py", "split_t400_timed.py", "visionzip_runtime.py"):
+        p = VISIONZIP / name
         if not p.is_file():
             issues.append(f"Missing file: {p}")
     for module in ("torch", "numpy", "safetensors", "transformers", "openpi"):
@@ -80,13 +93,15 @@ def preflight(args):
     except Exception as exc:
         issues.append(f"Campaign check failed: {exc}")
     try:
-        info = command(["nvidia-smi", "-i", UUID,
+        if not gpu_uuid.startswith("GPU-") or "," in gpu_uuid:
+            raise ValueError("Set CUDA_VISIBLE_DEVICES to exactly one T400 GPU UUID.")
+        info = command(["nvidia-smi", "-i", gpu_uuid,
                         "--query-gpu=name,uuid,memory.free", "--format=csv,noheader,nounits"])
         report["gpu"] = info
         name, actual_uuid, free_mib = [x.strip() for x in info.split(",")]
-        if "T400" not in name or actual_uuid != UUID or int(free_mib) < 2560:
+        if "T400" not in name or actual_uuid != gpu_uuid or int(free_mib) < 2560:
             issues.append("T400 identity/free-VRAM check failed")
-        processes = command(["nvidia-smi", "-i", UUID,
+        processes = command(["nvidia-smi", "-i", gpu_uuid,
                              "--query-compute-apps=pid,process_name,used_memory",
                              "--format=csv,noheader"])
         report["compute_processes"] = processes
@@ -107,7 +122,7 @@ def main():
     parser.add_argument("--layer", type=int, help="Optional single layer index for a quick check")
     parser.add_argument("--fraction", type=float, default=0.15)
     parser.add_argument("--seed", type=int, default=123)
-    parser.add_argument("--observation", type=Path, default=DEFAULT_OBS)
+    parser.add_argument("--observation", type=Path, default=os.environ.get("LIBERO_OBSERVATION", DEFAULT_OBS))
     args = parser.parse_args()
     if not 0 < args.fraction < 1:
         parser.error("fraction must be between 0 and 1")
@@ -115,6 +130,7 @@ def main():
         parser.error("layer must be nonnegative")
     if args.run and args.preflight_only:
         parser.error("Choose either --run or --preflight-only")
+    args.observation = args.observation.expanduser().resolve()
     checks = preflight(args)
     print(json.dumps(checks, ensure_ascii=False, indent=2), flush=True)
     if args.preflight_only or not args.run:
@@ -176,8 +192,8 @@ def main():
                 action_dim=32, paligemma_variant="gemma_2b",
                 action_expert_variant="gemma_300m", dtype="bfloat16",
                 pytorch_compile_mode=None)
-            stats = existing.normalize.load(existing.STATS_DIR)
-            tokenizer = existing.LocalTokenizer(existing.TOKENIZER_PATH, config.max_token_len)
+            stats = existing.normalize.load(existing.stats_dir())
+            tokenizer = existing.LocalTokenizer(existing.tokenizer_path(), config.max_token_len)
             model = existing.PI0Pytorch(config)
             existing.safetensors.torch.load_model(model, str(CHECKPOINT), strict=True, device="cpu")
             model.paligemma_with_expert.to_bfloat16_for_selected_params("bfloat16")

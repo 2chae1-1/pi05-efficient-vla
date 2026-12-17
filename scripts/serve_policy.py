@@ -1,3 +1,6 @@
+# Modified from OpenPI to add a CUDA-only W8A8 serving subcommand for local
+# pi05_libero checkpoints, with an option to disable torch.compile during validation.
+
 import dataclasses
 import enum
 import logging

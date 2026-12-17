@@ -21,20 +21,22 @@ def main():
     args = parser.parse_args()
     if args.max_wait_hours <= 0:
         parser.error("max-wait-hours must be positive")
-    lab = Path("/home/intern01/vla_lab")
     pilot = Path(__file__).resolve().with_name("pilot_layer_sensitivity.py")
+    lab = pilot.parents[2]
     if not pilot.is_file():
         raise SystemExit(f"Missing pilot file: {pilot}")
     tree = ast.parse(pilot.read_text(encoding="utf-8"))
     if not any(isinstance(n, ast.FunctionDef) and n.name == "main" for n in tree.body):
         raise SystemExit("Pilot file is incomplete: missing main()")
 
-    source = pilot.parents[2] / "src"
+    source = lab / "src"
     if not (source / "openpi/models_pytorch/pi0_pytorch.py").is_file():
         raise SystemExit(f"Could not locate OpenPI source: {source}")
     env = os.environ.copy()
+    for name in ("OPENPI_CHECKPOINT_DIR", "OPENPI_DATA_HOME", "LIBERO_OBSERVATION"):
+        if env.get(name):
+            env[name] = str(Path(env[name]).expanduser().resolve())
     env["PYTHONPATH"] = str(source) + os.pathsep + env.get("PYTHONPATH", "")
-    env["CUDA_VISIBLE_DEVICES"] = ""
     env["JAX_PLATFORMS"] = "cpu"
     env["PYTHONUNBUFFERED"] = "1"
     print("Using existing OpenPI source (read only):", source, flush=True)
@@ -62,7 +64,8 @@ def main():
             "T400 identity/free-VRAM check failed",
             "A compute process occupies T400",
         )
-        identity_ok = "NVIDIA T400" in report.get("gpu", "") and report["gpu_uuid"] in report.get("gpu", "")
+        gpu_uuid = report.get("gpu_uuid")
+        identity_ok = gpu_uuid and "NVIDIA T400" in report.get("gpu", "") and gpu_uuid in report["gpu"]
         waitable = identity_ok and all(any(reason.startswith(prefix) for prefix in allowed_wait_reasons)
                                       for reason in report["issues"])
         if not args.wait or not waitable:

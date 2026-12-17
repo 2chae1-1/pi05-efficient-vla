@@ -10,7 +10,7 @@ from openpi_client import image_tools
 
 
 REPO = Path(__file__).resolve().parents[2]
-OUTPUT_ROOT = Path("/home/intern01/vla_lab/outputs/visionzip")
+OUTPUT_ROOT = REPO / "outputs/visionzip"
 
 TASK_ID = 0
 INITIAL_STATE_ID = 0

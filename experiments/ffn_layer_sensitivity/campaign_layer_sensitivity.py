@@ -82,8 +82,8 @@ def main():
                 pi05=True, discrete_state_input=True, action_horizon=10,
                 action_dim=32, paligemma_variant="gemma_2b", action_expert_variant="gemma_300m",
                 dtype="bfloat16", pytorch_compile_mode=None)
-            stats = existing.normalize.load(existing.STATS_DIR)
-            tokenizer = existing.LocalTokenizer(existing.TOKENIZER_PATH, config.max_token_len)
+            stats = existing.normalize.load(existing.stats_dir())
+            tokenizer = existing.LocalTokenizer(existing.tokenizer_path(), config.max_token_len)
             model = existing.PI0Pytorch(config)
             existing.safetensors.torch.load_model(model, str(pilot.CHECKPOINT), strict=True, device="cpu")
             model.paligemma_with_expert.to_bfloat16_for_selected_params("bfloat16")

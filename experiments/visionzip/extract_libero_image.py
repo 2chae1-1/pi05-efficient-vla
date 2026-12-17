@@ -1,15 +1,23 @@
 from io import BytesIO
+import os
 from pathlib import Path
 
 import pyarrow.parquet as pq
 from PIL import Image
 
 
+def libero_dataset():
+    value = os.environ.get("LIBERO_DATASET_DIR")
+    if not value:
+        raise ValueError("Set LIBERO_DATASET_DIR to the local Physical Intelligence LIBERO dataset directory.")
+    path = Path(value).expanduser().resolve()
+    if not (path / "data").is_dir():
+        raise FileNotFoundError(f"LIBERO_DATASET_DIR is missing {path / 'data'}")
+    return path
+
+
 def main():
-    dataset = Path(
-        "/data/intern01/cache/huggingface/lerobot/"
-        "physical-intelligence/libero"
-    )
+    dataset = libero_dataset()
 
     # 파일명 순서로 첫 번째 에피소드 선택
     episode = next(
@@ -19,7 +27,7 @@ def main():
     if episode is None:
         raise FileNotFoundError("에피소드 Parquet 파일을 찾지 못했어.")
 
-    output = Path.home() / "vla_lab/data/libero_base_frame.png"
+    output = Path(__file__).resolve().parents[2] / "data/libero_base_frame.png"
     if output.exists():
         raise FileExistsError(f"이미 저장된 파일이 있어: {output}")
 

@@ -1,19 +1,13 @@
-from pathlib import Path
-
 import numpy as np
 import torch
 import torch.nn.functional as F
 
+from siglip_model import siglip_weights
+
 
 def main():
     # 서버에 추출해 둔 SigLIP 가중치 위치
-    weight_path = (
-        Path.home()
-        / "vla_lab/checkpoints/pi05_siglip_fp32.npz"
-    )
-
-    if not weight_path.is_file():
-        raise FileNotFoundError(f"가중치 파일이 없어: {weight_path}")
+    weight_path = siglip_weights()
 
     if not torch.cuda.is_available():
         raise RuntimeError("GPU를 사용할 수 없어.")

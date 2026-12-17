@@ -9,15 +9,13 @@ if hasattr(os, "sched_getaffinity"):
     available = sorted(os.sched_getaffinity(0))
     os.sched_setaffinity(0, available[:4])
 
-from pathlib import Path
-
 import jax
 import jax.numpy as jnp
 import numpy as np
 import torch
 
 from openpi.models import siglip
-from siglip_model import Pi05SigLIP
+from siglip_model import Pi05SigLIP, siglip_weights
 
 
 def load_jax_params(path):
@@ -54,9 +52,7 @@ def main():
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
 
-    path = (
-        Path.home() / "vla_lab/checkpoints/pi05_siglip_fp32.npz"
-    )
+    path = siglip_weights()
 
     print("원본 코드:", siglip.__file__, flush=True)
     print("JAX 장치:", jax.devices(), flush=True)

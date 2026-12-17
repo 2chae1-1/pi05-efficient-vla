@@ -1,8 +1,8 @@
-from pathlib import Path
-
 import numpy as np
 import torch
 import torch.nn.functional as F
+
+from siglip_model import siglip_weights
 
 
 @torch.inference_mode()
@@ -13,9 +13,7 @@ def main():
         raise RuntimeError("사용할 GPU 한 대만 지정해 줘.")
 
     device = torch.device("cuda:0")
-    weight_path = (
-        Path.home() / "vla_lab/checkpoints/pi05_siglip_fp32.npz"
-    )
+    weight_path = siglip_weights()
 
     with np.load(weight_path, allow_pickle=False) as weights:
         def load(name, first_layer=False):

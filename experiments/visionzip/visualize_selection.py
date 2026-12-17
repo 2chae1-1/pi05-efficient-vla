@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 import torch
 
-from siglip_model import Pi05SigLIP
+from siglip_model import Pi05SigLIP, siglip_weights
 from visionzip import select_dominant_tokens
 
 
@@ -24,9 +24,9 @@ def main():
     if free_bytes < 2.5 * 1024**3:
         raise RuntimeError("GPU 여유가 부족해서 중단했어.")
 
-    root = Path.home() / "vla_lab"
+    root = Path(__file__).resolve().parents[2]
     image_path = root / "data/libero_base_frame.png"
-    weight_path = root / "checkpoints/pi05_siglip_fp32.npz"
+    weight_path = siglip_weights()
 
     # 이번 이미지는 정사각형이므로 224×224로 크기 변환
     # 시각화용 전처리이며, 최종 평가에서는 원본 전처리와 맞출 예정

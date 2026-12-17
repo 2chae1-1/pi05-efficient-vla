@@ -4,18 +4,14 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import sys
 from time import perf_counter
 from types import SimpleNamespace
 
-UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
-os.environ["CUDA_VISIBLE_DEVICES"] = UUID
-
-LAB = Path("/home/intern01/vla_lab")
 CODE = Path(__file__).resolve().parent
 SOURCE = CODE.parents[1]
+LAB = SOURCE
 OBSERVATIONS = LAB / (
     "outputs/ffn_layer_sensitivity/"
     "holdout_initial_observations_Nm3Php"
@@ -144,11 +140,15 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check-only", action="store_true")
     mode.add_argument("--run", action="store_true")
+    parser.add_argument("--observations-dir", type=Path, default=OBSERVATIONS)
+    parser.add_argument("--allocation-dir", type=Path, default=ALLOCATION)
     args = parser.parse_args()
+    observations = args.observations_dir.expanduser().resolve()
+    allocation = args.allocation_dir.expanduser().resolve()
 
     import numpy as np
 
-    old_report = read_json(ALLOCATION / "allocation_report.json")
+    old_report = read_json(allocation / "allocation_report.json")
     if (
         old_report["status"] != "completed"
         or old_report["completed_cases"] != 30
@@ -157,7 +157,7 @@ def main():
     ):
         raise RuntimeError("기존 배분 비교 결과의 조건이 예상과 다릅니다.")
 
-    masks_path = ALLOCATION / "masks.json"
+    masks_path = allocation / "masks.json"
     specs = read_json(masks_path)
 
     # 채널을 다시 선정하지 않고 저장된 인덱스만 사용한다.
@@ -189,7 +189,7 @@ def main():
     entries = []
     for init_id in (1, 2, 3):
         manifest = read_json(
-            OBSERVATIONS / ("init_%d" % init_id) / "manifest.json"
+            observations / ("init_%d" % init_id) / "manifest.json"
         )
         if (
             manifest["status"] != "completed"

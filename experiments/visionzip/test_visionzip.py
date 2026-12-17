@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 import torch
 
-from siglip_model import Pi05SigLIP
+from siglip_model import Pi05SigLIP, siglip_weights
 from visionzip import compress_tokens
 
 
@@ -21,7 +21,7 @@ def main():
     if free_bytes < 2.5 * 1024**3:
         raise RuntimeError("GPU 여유가 부족해서 중단했어.")
 
-    root = Path.home() / "vla_lab"
+    root = Path(__file__).resolve().parents[2]
 
     # 앞선 시각화와 동일한 이미지·전처리 사용
     with Image.open(root / "data/libero_base_frame.png") as source:
@@ -40,7 +40,7 @@ def main():
 
     print("SigLIP 실행 중...", flush=True)
     model = Pi05SigLIP(
-        root / "checkpoints/pi05_siglip_fp32.npz", device
+        siglip_weights(), device
     ).eval()
     tokens, attention, key = model(tensor, capture_layer=-1)
 

@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from time import perf_counter
 
@@ -8,16 +9,19 @@ from transformers.cache_utils import DynamicCache
 from openpi.models_pytorch.pi0_pytorch import make_att_2d_masks
 
 
-T400_UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
+def require_t400_uuid():
+    gpu_uuid = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    if not re.fullmatch(r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", gpu_uuid):
+        raise RuntimeError("Set CUDA_VISIBLE_DEVICES to exactly one T400 GPU UUID.")
+    return gpu_uuid
 
 
 def attach_timed_split_sampler(policy, model, prefix_runtime):
-    if os.environ.get("CUDA_VISIBLE_DEVICES") != T400_UUID:
-        raise RuntimeError("지정된 T400 UUID로 실행해야 합니다.")
+    gpu_uuid = require_t400_uuid()
 
     row = subprocess.check_output(
         [
-            "nvidia-smi", "-i", "1",
+            "nvidia-smi", "-i", gpu_uuid,
             "--query-gpu=name,uuid,memory.free",
             "--format=csv,noheader,nounits",
         ],
@@ -25,8 +29,8 @@ def attach_timed_split_sampler(policy, model, prefix_runtime):
     ).strip()
     name, uuid, free_mib = [item.strip() for item in row.split(",")]
 
-    if "T400" not in name or uuid != T400_UUID:
-        raise RuntimeError("물리 GPU 1번의 T400 UUID가 일치하지 않습니다.")
+    if "T400" not in name or uuid != gpu_uuid:
+        raise RuntimeError("nvidia-smi did not confirm the selected T400 GPU UUID.")
     if int(free_mib) < 2560:
         raise RuntimeError("사용 가능한 VRAM이 2560MiB 미만입니다.")
 

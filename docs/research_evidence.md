@@ -102,10 +102,10 @@ Pooling을 끈 후보에는 실패를 기준으로 선별한 재평가 사례가
 | 평균 지연 | 589.96 ms |
 | P50 지연 | 640.82 ms |
 | P95 지연 | 662.52 ms |
-| PyTorch 피크 할당 메모리 | 5.195 GiB |
-| PyTorch 예약 메모리 | 5.334 GiB |
+| PyTorch Peak Allocated | 5.195 GiB |
+| PyTorch Peak Reserved | 5.334 GiB |
 
-메모리 수치는 PyTorch 할당기 기준입니다. NVML 오류로 전체 GPU VRAM을 측정하지 못했습니다. 여기에는 BitBLAS·TVM의 외부 할당이 포함됩니다. LIBERO 폐루프 성공률도 미확인입니다. [벤치마크 및 메모리 계측](../scripts/benchmark_pi05_fp_w8a8.py)
+메모리 수치는 PyTorch 할당기 범위만 집계하므로 BitBLAS·TVM 등이 할당기 외부에서 확보한 CUDA 메모리는 집계에서 빠집니다. NVML 측정 오류로 전체 프로세스와 장치 VRAM을 확인하지 못했습니다. LIBERO 폐루프 성공률도 미확인입니다. [벤치마크 및 메모리 계측](../scripts/benchmark_pi05_fp_w8a8.py)
 
 2026년 11월 4일 기록에는 W8A8 추론 시간이 FP의 **2배 이상** 걸린 초기 관찰이 있습니다. FP 원시 결과와 실행 조건이 확인되지 않아 이 배율은 직접 비교에 쓰지 않았습니다. 활성값 양자화, 스케일 적용, 커널 실행 비용이 후보였으나 지연 원인은 확인하지 못했습니다. 가속과 GPU 메모리 절감은 비교 결과로 확인되지 않았습니다. 출처는 실험 브리프 §5.5입니다.
 
@@ -122,15 +122,23 @@ Pooling을 끈 후보에는 실패를 기준으로 선별한 재평가 사례가
 
 통합 [`pi05_libero` 설정](../src/openpi/training/config.py)은 `discrete_state_input=False`이며, 과거 VisionZip·FFN 민감도 스크립트는 `True`를 사용합니다. 프롬프트 구성이 달라질 수 있으므로 재현 시 코드·체크포인트 버전, 정규화 파일·토크나이저, 장치 배치·정밀도, 입력 설정, 노이즈 시드와 Denoising 횟수를 고정합니다. 폐루프에서는 suite, 태스크, 초기 상태, 재계획 간격, 최대 스텝을 맞추고 성공 수·요청 수·에피소드 시간을 남깁니다. 원시 타임스탬프를 보존하면 워밍업을 제외한 중앙값과 P95도 다시 계산할 수 있습니다. [VisionZip 의존성 기록](../experiments/visionzip/reproducibility/)
 
+### 연구 스크립트 경로와 장치 지정
+
+- `OPENPI_CHECKPOINT_DIR`에 로컬 `pi05_libero` 체크포인트 디렉터리를 지정합니다. 가중치는 `model.safetensors`, 정규화 통계는 `assets/physical-intelligence/libero/norm_stats.json`에서 읽습니다. 토크나이저는 기존 `OPENPI_DATA_HOME` 캐시의 `big_vision/paligemma_tokenizer.model`을 사용합니다.
+- 필요한 스크립트에 `LIBERO_OBSERVATION`(관측 NPZ), `SIGLIP_WEIGHTS`(SigLIP NPZ), `LIBERO_DATASET_DIR`(LIBERO Parquet 데이터셋 루트)을 지정합니다. FFN 파일 입력은 기존 `--observation`, `--manifest`, `--campaign-dir`와 홀드아웃의 `--observations-dir`, `--allocation-dir`로 지정할 수 있습니다. 기본 출력 위치는 체크아웃 아래의 기존 `outputs/` 및 `runs/` 하위 구조를 따릅니다.
+- VisionZip·FFN 캠페인에서 별도 시뮬레이터 Python은 `--libero-python` 또는 `LIBERO_PYTHON`으로 지정합니다. `LIBERO_CONFIG_PATH`와 `LIBERO_OSMESA_LIB_DIR`을 실제 디렉터리로 설정하고 LIBERO 서브모듈을 준비합니다. FFN 캠페인의 `--check-only`는 모델 환경의 사전 검사만 실행합니다. [VisionZip 캠페인](../experiments/visionzip/run_visionzip_campaign.py) · [FFN 캠페인](../experiments/ffn_layer_sensitivity/run_ffn_campaign.py)
+- T400 검사가 있는 VisionZip 분할 추론과 FFN 실험은 호출 환경의 `CUDA_VISIBLE_DEVICES`에 T400의 전체 UUID 하나를 지정합니다. FFN CPU 관측 수집은 해당 GPU의 점유를 확인한 뒤 CUDA를 숨깁니다. 일반 SigLIP 시각화는 GPU 한 대가 보이면 실행할 수 있습니다. `test_real_action_equivalence.py`와 `test_visionzip_actions.py`는 원래 실험 환경의 `split_t400` 모듈을 별도로 필요로 합니다.
+
 ## 출처와 라이선스
 
 - OpenPI 기준은 [`215abfb`](https://github.com/Physical-Intelligence/openpi/tree/215abfb217dbac7d5f1273282331b9b1866c0479)이며, 공식 README 원문을 [README_UPSTREAM.md](../README_UPSTREAM.md)에 보존했습니다. [Apache 라이선스](../LICENSE) · [Gemma 약관](../LICENSE_GEMMA.txt) · [OpenPI-DuQuant 라이선스](../quantization/w8a8/LICENSE.openpi_duquant) · [W8A8 NOTICE](../quantization/w8a8/NOTICE.md)
 - W8A8 적용 파일 두 곳의 출처 주석과 NOTICE에 OpenPI-DuQuant 기준 커밋, 변경 내역, BitBLAS 및 공개 체크포인트의 출처가 기록되어 있습니다. [W8A8 NOTICE](../quantization/w8a8/NOTICE.md)
-- VisionZip의 논문과 공개 구현을 참고해 SigLIP 토큰 선택·병합을 적용했습니다. 시각화에는 공개 LIBERO 프레임을 사용했습니다. [VisionZip 논문](https://arxiv.org/abs/2412.04467) · [VisionZip 코드](https://github.com/JIA-Lab-research/VisionZip) · [LIBERO 데이터셋](https://huggingface.co/datasets/physical-intelligence/libero)
+- VisionZip 논문과 공식 구현을 참고했습니다. 공식 코드의 CLIP 비전 인코더 경로와 달리, 이 저장소에서는 π0.5의 SigLIP Attention으로 주요 토큰을 선택하고 Key 유사도로 나머지 토큰을 병합합니다. 개발 당시 참조 이력과 직접 이식 여부는 확인되지 않았습니다. [VisionZip 논문](https://arxiv.org/abs/2412.04467) · [공식 구현](https://github.com/JIA-Lab-research/VisionZip/tree/main/visionzip)
+- LIBERO 이미지 4개는 Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, Peter Stone의 LIBERO를 Physical Intelligence가 배포한 데이터셋에서 가져왔습니다. `comparison_96_128.png`는 첫 에피소드의 베이스 카메라 첫 프레임을 사용했습니다. `episode_000000.png`, `episode_000001.png`, `episode_000002.png`는 각 에피소드의 시작·중간·마지막 프레임을 사용했습니다. 프레임을 224×224로 리사이즈하고 주요 토큰과 병합 기준점을 각각 노란색과 청록색으로 표시했습니다. [LIBERO 논문](https://arxiv.org/abs/2306.03310) · [Physical Intelligence LIBERO 데이터셋](https://huggingface.co/datasets/physical-intelligence/libero) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 <details>
 <summary>수정 파일의 라이선스 고지 기록</summary>
 
-Apache 2.0 §4(b)에 따라 배포 시 수정 파일에 변경 고지를 표시해야 합니다. 기존 기록에서는 [`pi0_config.py`](../src/openpi/models/pi0_config.py), [`pi0_pytorch.py`](../src/openpi/models_pytorch/pi0_pytorch.py), [`serve_policy.py`](../scripts/serve_policy.py), [`examples/libero/main.py`](../examples/libero/main.py)는 파일 안에서 해당 변경 고지를 확인하지 못했습니다. [LIBERO 가이드](../examples/libero/README.md)에는 프로젝트의 문서 변경 고지가 있습니다. [Apache License 2.0 §4](https://www.apache.org/licenses/LICENSE-2.0.html)
+Apache 2.0 §4(b)에 따라 [`pi0_config.py`](../src/openpi/models/pi0_config.py), [`pi0_pytorch.py`](../src/openpi/models_pytorch/pi0_pytorch.py), [`serve_policy.py`](../scripts/serve_policy.py), [`examples/libero/main.py`](../examples/libero/main.py)의 상단에 OpenPI 기준 변경 사항을 설명하는 고지를 추가했습니다. [LIBERO 가이드](../examples/libero/README.md)에도 문서 변경 고지가 있습니다. [Apache License 2.0 §4](https://www.apache.org/licenses/LICENSE-2.0.html)
 
 </details>

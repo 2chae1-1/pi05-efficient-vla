@@ -1,3 +1,6 @@
+# Modified from OpenPI to add PyTorch prefix token pooling, inactive-camera
+# filtering, and optional trailing language-padding trimming during inference.
+
 import logging
 import math
 import os

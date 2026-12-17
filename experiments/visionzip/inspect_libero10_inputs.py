@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import numpy as np
@@ -8,19 +9,48 @@ from openpi.models.pi0_config import Pi0Config
 from openpi.models.tokenizer import PaligemmaTokenizer
 from openpi.policies.libero_policy import LiberoInputs
 from openpi.shared import normalize
+from openpi.shared.download import get_cache_dir
 
 
-OBS_PATH = Path(
-    "/home/intern01/vla_lab/outputs/visionzip/"
+DEFAULT_OBSERVATION = Path(__file__).resolve().parents[2] / (
+    "outputs/visionzip/"
     "libero10_task0_init0_20261130T133739_824163Z/observation.npz"
 )
-STATS_DIR = Path(
-    "/data/intern01/checkpoints/pi05_libero_bf16/"
-    "assets/physical-intelligence/libero"
-)
-TOKENIZER_PATH = Path(
-    "/home/intern01/.cache/openpi/big_vision/paligemma_tokenizer.model"
-)
+
+
+def checkpoint_dir():
+    root = os.environ.get("OPENPI_CHECKPOINT_DIR")
+    if not root:
+        raise ValueError("Set OPENPI_CHECKPOINT_DIR to the local pi05_libero checkpoint directory.")
+    return Path(root).expanduser().resolve()
+
+
+def checkpoint_file():
+    path = checkpoint_dir() / "model.safetensors"
+    if not path.is_file():
+        raise FileNotFoundError(f"OPENPI_CHECKPOINT_DIR is missing {path}")
+    return path
+
+
+def stats_dir():
+    path = checkpoint_dir() / "assets/physical-intelligence/libero"
+    if not (path / "norm_stats.json").is_file():
+        raise FileNotFoundError(f"OPENPI_CHECKPOINT_DIR is missing {path / 'norm_stats.json'}")
+    return path
+
+
+def tokenizer_path():
+    path = get_cache_dir() / "big_vision/paligemma_tokenizer.model"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing cached tokenizer: {path}. Check OPENPI_DATA_HOME.")
+    return path
+
+
+def observation_path():
+    path = Path(os.environ.get("LIBERO_OBSERVATION", DEFAULT_OBSERVATION)).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing observation: {path}. Set LIBERO_OBSERVATION to an observation .npz file.")
+    return path
 
 
 class LocalTokenizer(PaligemmaTokenizer):
@@ -30,16 +60,17 @@ class LocalTokenizer(PaligemmaTokenizer):
 
 
 def main():
+    observation = observation_path()
     config = Pi0Config(
         pi05=True,
         action_dim=32,
         action_horizon=10,
         discrete_state_input=True,
     )
-    tokenizer = LocalTokenizer(TOKENIZER_PATH, config.max_token_len)
-    norm_stats = normalize.load(STATS_DIR)
+    tokenizer = LocalTokenizer(tokenizer_path(), config.max_token_len)
+    norm_stats = normalize.load(stats_dir())
 
-    with np.load(OBS_PATH, allow_pickle=False) as saved:
+    with np.load(observation, allow_pickle=False) as saved:
         data = {
             key: saved[key].copy()
             for key in (

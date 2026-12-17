@@ -16,7 +16,7 @@
 
 ![CPU의 카메라 필터링, SigLIP, 비전 토큰 처리와 언어 임베딩이 Gemma Prefill에 연결됩니다. 요청마다 KV Cache를 GPU로 한 번 전달하고 Action Expert의 Denoising 10회에 재사용합니다. 각 단계의 최적화 위치를 표시했습니다.](docs/figures/pi05-split-inference.svg)
 
-**CPU Prefill**에서는 SigLIP가 만든 이미지 토큰과 언어 토큰을 Gemma가 처리해 KV Cache를 만듭니다. GPU의 Action Expert는 캐시를 한 번 받아 Denoising 10회에 재사용합니다. CPU 프로파일에서 가장 오래 걸린 구간은 캐시 생성이었습니다. [CPU 프로파일](docs/research_evidence.md#통합-이전-cput400-측정)
+**CPU Prefill + GPU Denoising**은 기존 CPU–T400 측정 구성이고 Lightweight 서버의 기본 실행 구성입니다. **CPU Prefill**에서는 SigLIP가 만든 이미지 토큰과 언어 토큰을 Gemma가 처리해 KV Cache를 만듭니다. GPU의 Action Expert는 캐시를 한 번 받아 Denoising 10회에 재사용합니다. CPU 프로파일에서 가장 오래 걸린 구간은 캐시 생성이었습니다. [CPU 프로파일](docs/research_evidence.md#통합-이전-cput400-측정)
 
 LIBERO 폐루프 평가는 행동을 일부 실행한 뒤 새 관측으로 다시 추론하는 방식입니다.
 
@@ -86,10 +86,12 @@ VisionZip은 성공률 저하, W8A8은 가속 미확인으로 제외했습니다
 - [실험별 수치·비교 조건·재현 범위](docs/research_evidence.md)
 - [공개 W8A8 다운로드 및 실행](quantization/w8a8/PUBLIC_CHECKPOINT.md) · [GPU 벤치마크 인계](GPU_HANDOFF.md) · [로컬 FP의 CPU 변환](quantization/w8a8/CPU_HANDOFF.md)
 
+Lightweight 서버의 Denoising 장치는 `--device cpu`, `--device cuda`, `--device cuda:N`으로 지정할 수 있습니다. 기본값은 `cuda:0`입니다.
+
 ## 참고 자료 및 라이선스
 
 [공식 OpenPI README](README_UPSTREAM.md) · [공식 체크포인트 목록](README_UPSTREAM.md#model-checkpoints) · [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [VisionZip 논문](https://arxiv.org/abs/2412.04467) · [VisionZip 코드](https://github.com/JIA-Lab-research/VisionZip) · [OpenPI-DuQuant 및 BitBLAS 출처](quantization/w8a8/NOTICE.md)
 
-OpenPI에는 [Apache License 2.0](LICENSE)이 적용됩니다. 모델에는 [Gemma 약관](LICENSE_GEMMA.txt), W8A8 적용 코드에는 [OpenPI-DuQuant 라이선스](quantization/w8a8/LICENSE.openpi_duquant)와 [W8A8 NOTICE](quantization/w8a8/NOTICE.md)를 참조하세요. 서브모듈의 출처와 조건은 [LIBERO 라이선스](third_party/libero/LICENSE) 및 [ALOHA 라이선스](third_party/aloha/LICENSE)에 있습니다.
+OpenPI에는 [Apache License 2.0](LICENSE)이 적용됩니다. 모델에는 [Gemma 약관](LICENSE_GEMMA.txt), W8A8 적용 코드에는 [OpenPI-DuQuant 라이선스](quantization/w8a8/LICENSE.openpi_duquant)와 [W8A8 NOTICE](quantization/w8a8/NOTICE.md)를 참조하세요. 서브모듈의 출처와 조건은 [LIBERO 라이선스](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/f78abd68ee283de9f9be3c8f7e2a9ad60246e95c/LICENSE) 및 [ALOHA 라이선스](https://github.com/Physical-Intelligence/aloha/blob/d1dc83afd89ded4379851257fe5d85632d31d5ec/LICENSE)에 있습니다.
 
 > 수정 고지. 루트 README를 팀 스터디에서 담당한 기술과 실험 중심으로 개편했습니다. [공식 OpenPI README 원문](README_UPSTREAM.md)

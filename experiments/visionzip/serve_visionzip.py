@@ -1,7 +1,5 @@
 import os
 
-UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
-os.environ["CUDA_VISIBLE_DEVICES"] = UUID
 os.environ["JAX_PLATFORMS"] = "cpu"
 os.environ["OMP_NUM_THREADS"] = "4"
 
@@ -29,9 +27,9 @@ from openpi.serving.websocket_policy_server import WebsocketPolicyServer
 from openpi.shared import normalize
 
 from inspect_libero10_inputs import (
-    LocalTokenizer, OBS_PATH, STATS_DIR, TOKENIZER_PATH,
+    LocalTokenizer, checkpoint_file, observation_path, stats_dir, tokenizer_path,
 )
-from split_t400_timed import attach_timed_split_sampler
+from split_t400_timed import attach_timed_split_sampler, require_t400_uuid
 from visionzip_runtime import VisionZipPrefix
 
 
@@ -104,6 +102,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=18765)
     args = parser.parse_args()
+    gpu_uuid = require_t400_uuid()
+    checkpoint = checkpoint_file()
+    observation = observation_path()
+    stats_path = stats_dir()
+    tokenizer_file = tokenizer_path()
     torch.set_num_threads(4)
 
     available = next(
@@ -124,14 +127,14 @@ def main():
         dtype="bfloat16",
         pytorch_compile_mode=None,
     )
-    stats = normalize.load(STATS_DIR)
-    tokenizer = LocalTokenizer(TOKENIZER_PATH, config.max_token_len)
+    stats = normalize.load(stats_path)
+    tokenizer = LocalTokenizer(tokenizer_file, config.max_token_len)
 
     print("π0.5 CPU FP32 로딩 중...", flush=True)
     model = PI0Pytorch(config)
     safetensors.torch.load_model(
         model,
-        "/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors",
+        str(checkpoint),
         strict=True,
         device="cpu",
     )
@@ -167,7 +170,7 @@ def main():
     )
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
-    out = Path("/home/intern01/vla_lab/outputs/visionzip") / (
+    out = Path(__file__).resolve().parents[2] / "outputs/visionzip" / (
         f"server_{stamp}"
     )
     out.mkdir(parents=True, exist_ok=False)
@@ -188,9 +191,9 @@ def main():
             "modes": ["dense", "merge128"],
             "discrete_state_input": True,
             "denoise_steps": 10,
-            "gpu_uuid": UUID,
-            "norm_stats_dir": str(STATS_DIR),
-            "tokenizer_path": str(TOKENIZER_PATH),
+            "gpu_uuid": gpu_uuid,
+            "norm_stats_dir": str(stats_path),
+            "tokenizer_path": str(tokenizer_file),
             "packages": packages,
         }, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -200,7 +203,7 @@ def main():
         policy, runtime, sample_metrics, out / "requests.jsonl"
     )
 
-    with np.load(OBS_PATH, allow_pickle=False) as saved:
+    with np.load(observation, allow_pickle=False) as saved:
         warmup = {
             key: saved[key].copy()
             for key in (

@@ -15,7 +15,7 @@ import sys
 from time import perf_counter
 from types import SimpleNamespace
 
-LAB = Path('/home/intern01/vla_lab')
+LAB = Path(__file__).resolve().parents[2]
 DEFAULT_CAMPAIGN = LAB / 'outputs/ffn_layer_sensitivity/campaign_20261201T052659_486601Z'
 PROTECT = {0, 17}
 EXTRA = {1, 2, 3, 4, 5, 6, 8, 10}
@@ -62,8 +62,8 @@ def build_model_policy(existing, checkpoint):
         pi05=True, discrete_state_input=True, action_horizon=10, action_dim=32,
         paligemma_variant='gemma_2b', action_expert_variant='gemma_300m',
         dtype='bfloat16', pytorch_compile_mode=None)
-    stats = existing.normalize.load(existing.STATS_DIR)
-    tokenizer = existing.LocalTokenizer(existing.TOKENIZER_PATH, config.max_token_len)
+    stats = existing.normalize.load(existing.stats_dir())
+    tokenizer = existing.LocalTokenizer(existing.tokenizer_path(), config.max_token_len)
     model = existing.PI0Pytorch(config)
     existing.safetensors.torch.load_model(model, str(checkpoint), strict=True, device='cpu')
     model.paligemma_with_expert.to_bfloat16_for_selected_params('bfloat16')
@@ -106,7 +106,7 @@ def main():
     sys.path[:0] = [str(source), str(client)]
     import pilot_layer_sensitivity as pilot
 
-    campaign = args.campaign_dir
+    campaign = args.campaign_dir.expanduser().resolve()
     previous = json.loads((campaign / 'analysis/report.json').read_text(encoding='utf-8'))
     dataset = json.loads((campaign / 'observations/manifest.json').read_text(encoding='utf-8'))
     old_masks = json.loads((campaign / 'analysis/masks.json').read_text(encoding='utf-8'))

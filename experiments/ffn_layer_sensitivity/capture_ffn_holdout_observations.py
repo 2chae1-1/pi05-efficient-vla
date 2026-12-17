@@ -8,11 +8,9 @@ from pathlib import Path
 import runpy
 import subprocess
 
-UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
 REPO = Path(__file__).resolve().parents[2]
 
 # 시뮬레이터는 CPU에서 실행한다.
-os.environ["CUDA_VISIBLE_DEVICES"] = ""
 os.environ["MUJOCO_GL"] = "osmesa"
 os.environ["PYOPENGL_PLATFORM"] = "osmesa"
 os.environ["OMP_NUM_THREADS"] = "2"
@@ -37,11 +35,15 @@ def main():
         choices=[1, 2, 3],
     )
     args = parser.parse_args()
+    gpu_uuid = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    if not gpu_uuid.startswith("GPU-") or "," in gpu_uuid:
+        parser.error("Set CUDA_VISIBLE_DEVICES to the T400 UUID for the occupancy check.")
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
     occupied = subprocess.check_output(
         [
             "nvidia-smi",
-            "-i", UUID,
+            "-i", gpu_uuid,
             "--query-compute-apps=pid",
             "--format=csv,noheader",
         ],

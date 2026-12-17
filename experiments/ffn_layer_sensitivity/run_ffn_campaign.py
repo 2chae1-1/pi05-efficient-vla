@@ -11,22 +11,24 @@ from datetime import datetime, timezone
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--libero-python", type=Path, default=os.environ.get("LIBERO_PYTHON"))
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
-    lab = Path("/home/intern01/vla_lab")
-    sim_python = Path("/data/intern01/libero-eval/.venv/bin/python")
-    source = here.parents[1] / "src"
+    lab = here.parents[1]
+    source = lab / "src"
     if not (source / "openpi/models_pytorch/pi0_pytorch.py").is_file():
         raise SystemExit("Existing OpenPI source not found; nothing installed")
     client = source.parent / "packages/openpi-client/src"
-    for p in (client / "openpi_client", sim_python,
+    for p in (client / "openpi_client",
               here / "capture_ffn_observations.py", here / "campaign_layer_sensitivity.py",
               here / "pilot_layer_sensitivity.py"):
         if not p.exists():
             raise SystemExit(f"Missing: {p}")
     env = os.environ.copy()
+    for name in ("OPENPI_CHECKPOINT_DIR", "OPENPI_DATA_HOME", "LIBERO_OBSERVATION"):
+        if env.get(name):
+            env[name] = str(Path(env[name]).expanduser().resolve())
     env["PYTHONPATH"] = os.pathsep.join((str(source), str(client), env.get("PYTHONPATH", "")))
-    env["CUDA_VISIBLE_DEVICES"] = ""
     env["JAX_PLATFORMS"] = "cpu"
     env["PYTHONUNBUFFERED"] = "1"
     checked = subprocess.run([sys.executable, "-u", str(here / "pilot_layer_sensitivity.py"),
@@ -40,6 +42,21 @@ def main():
         return 0 if ready else 2
     if not ready:
         raise SystemExit("Not ready; existing processes left untouched")
+
+    if args.libero_python is None:
+        parser.error("Set --libero-python or LIBERO_PYTHON to the LIBERO interpreter.")
+    sim_python = args.libero_python.expanduser().absolute()
+    if not sim_python.is_file():
+        parser.error(f"LIBERO interpreter not found: {sim_python}")
+    for name in ("LIBERO_CONFIG_PATH", "LIBERO_OSMESA_LIB_DIR"):
+        value = env.get(name)
+        if not value or not Path(value).expanduser().is_dir():
+            parser.error(f"Set {name} to an existing directory.")
+        env[name] = str(Path(value).expanduser().resolve())
+    libero_source = lab / "third_party/libero"
+    if not (libero_source / "libero").is_dir():
+        raise SystemExit(f"LIBERO source not found: {libero_source}")
+
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     out = lab / "outputs/ffn_layer_sensitivity" / f"campaign_{stamp}"
     out.mkdir(parents=True, exist_ok=False)
@@ -58,18 +75,10 @@ def main():
                 raise RuntimeError(f"Child exited with code {code}; see {out / 'runner.log'}")
 
         sim_env = env.copy()
-        # Match the already-successful VisionZip simulator environment exactly.
-        eval_root = Path("/data/intern01/libero-eval")
-        libero_source = source.parent / "third_party/libero"
-        osmesa_library = eval_root / "osmesa/usr/lib/x86_64-linux-gnu"
-        if not (libero_source / "libero").is_dir() or not osmesa_library.is_dir():
-            raise RuntimeError("Existing LIBERO/OSMesa paths not found; nothing installed")
         sim_env["PYTHONPATH"] = os.pathsep.join((str(libero_source), str(client)))
-        sim_env["LIBERO_CONFIG_PATH"] = str(eval_root / "config")
-        sim_env["CUDA_VISIBLE_DEVICES"] = ""
         sim_env["MUJOCO_GL"] = "osmesa"
         sim_env["PYOPENGL_PLATFORM"] = "osmesa"
-        sim_env["LD_LIBRARY_PATH"] = str(osmesa_library) + (
+        sim_env["LD_LIBRARY_PATH"] = sim_env["LIBERO_OSMESA_LIB_DIR"] + (
             os.pathsep + sim_env["LD_LIBRARY_PATH"] if sim_env.get("LD_LIBRARY_PATH") else "")
         observations = out / "observations"
         run([sim_python, "-u", here / "capture_ffn_observations.py", "--output-dir", observations],

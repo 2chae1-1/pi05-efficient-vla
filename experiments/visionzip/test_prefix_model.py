@@ -20,6 +20,12 @@ from prefix_inputs import prepare_prefix_inputs
 
 @torch.inference_mode()
 def main():
+    root = os.environ.get("OPENPI_CHECKPOINT_DIR")
+    if not root:
+        raise ValueError("Set OPENPI_CHECKPOINT_DIR to the local pi05_libero checkpoint directory.")
+    checkpoint = Path(root).expanduser().resolve() / "model.safetensors"
+    if not checkpoint.is_file():
+        raise FileNotFoundError(f"OPENPI_CHECKPOINT_DIR is missing {checkpoint}")
     torch.set_num_threads(4)
 
     meminfo = Path("/proc/meminfo").read_text().splitlines()
@@ -46,12 +52,8 @@ def main():
     print("π0.5를 CPU에 로드 중...", flush=True)
     model = PI0Pytorch(config)
 
-    checkpoint = (
-        "/data/intern01/checkpoints/"
-        "pi05_libero_bf16/model.safetensors"
-    )
     safetensors.torch.load_model(
-        model, checkpoint, strict=True, device="cpu"
+        model, str(checkpoint), strict=True, device="cpu"
     )
     model.paligemma_with_expert.to_bfloat16_for_selected_params(
         "bfloat16"

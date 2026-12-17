@@ -1,7 +1,5 @@
 import os
 
-UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
-os.environ["CUDA_VISIBLE_DEVICES"] = UUID
 os.environ["JAX_PLATFORMS"] = "cpu"
 os.environ["OMP_NUM_THREADS"] = "4"
 os.environ["OPENPI_SKIP_MASKED_VIEWS"] = "0"
@@ -24,14 +22,19 @@ import torch
 from openpi.models.pi0_config import Pi0Config
 from openpi.models_pytorch.pi0_pytorch import PI0Pytorch
 
-from inspect_libero10_inputs import OBS_PATH, main as prepare_observation
+from inspect_libero10_inputs import checkpoint_file, main as prepare_observation, observation_path
 from test_real_action_equivalence import make_observation
-from split_t400 import attach_split_sampler
+from split_t400_timed import require_t400_uuid
 from visionzip_runtime import VisionZipPrefix
 
 
 @torch.inference_mode()
 def main():
+    gpu_uuid = require_t400_uuid()
+    checkpoint = checkpoint_file()
+    observation = observation_path()
+    from split_t400 import attach_split_sampler
+
     torch.set_num_threads(4)
 
     available = next(
@@ -44,7 +47,7 @@ def main():
 
     row = subprocess.check_output(
         [
-            "nvidia-smi", "-i", UUID,
+            "nvidia-smi", "-i", gpu_uuid,
             "--query-gpu=name,uuid,memory.free",
             "--format=csv,noheader,nounits",
         ],
@@ -52,7 +55,7 @@ def main():
     ).strip()
     name, actual_uuid, free_mib = [value.strip() for value in row.split(",")]
     print("GPU 사전 확인:", row, flush=True)
-    if "T400" not in name or actual_uuid != UUID:
+    if "T400" not in name or actual_uuid != gpu_uuid:
         raise RuntimeError("지정한 T400을 확인하지 못했습니다.")
     if int(free_mib) < 2560:
         raise RuntimeError("사용 가능한 VRAM이 2560MiB 미만입니다.")
@@ -76,7 +79,7 @@ def main():
     model = PI0Pytorch(config)
     safetensors.torch.load_model(
         model,
-        "/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors",
+        str(checkpoint),
         strict=True,
         device="cpu",
     )
@@ -96,14 +99,14 @@ def main():
     )
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
-    out = Path("/home/intern01/vla_lab/outputs/visionzip") / (
+    out = Path(__file__).resolve().parents[2] / "outputs/visionzip" / (
         f"visionzip_actions_{stamp}"
     )
     out.mkdir(parents=True, exist_ok=False)
 
     report = {
         "stage": "single_observation_connection_check",
-        "observation_path": str(OBS_PATH),
+        "observation_path": str(observation),
         "discrete_state_input": True,
         "noise_seed": 123,
         "denoise_steps": 10,

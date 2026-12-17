@@ -5,6 +5,7 @@ os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 
 import gc
+from pathlib import Path
 
 import torch
 from safetensors import safe_open
@@ -15,9 +16,6 @@ from transformers import GemmaConfig
 from transformers.models.gemma.modeling_gemma import GemmaMLP
 
 
-CHECKPOINT = (
-    "/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors"
-)
 PREFIX = (
     "paligemma_with_expert.paligemma.model."
     "language_model.layers.0.mlp."
@@ -25,6 +23,13 @@ PREFIX = (
 
 
 def main():
+    root = os.environ.get("OPENPI_CHECKPOINT_DIR")
+    if not root:
+        raise ValueError("Set OPENPI_CHECKPOINT_DIR to the local pi05_libero checkpoint directory.")
+    checkpoint = Path(root).expanduser().resolve() / "model.safetensors"
+    if not checkpoint.is_file():
+        raise FileNotFoundError(f"OPENPI_CHECKPOINT_DIR is missing {checkpoint}")
+
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
     torch.manual_seed(123)
@@ -37,7 +42,7 @@ def main():
     names = ("gate_proj", "up_proj", "down_proj")
     weights = {}
 
-    with safe_open(CHECKPOINT, framework="pt", device="cpu") as f:
+    with safe_open(checkpoint, framework="pt", device="cpu") as f:
         for name in names:
             key = name + ".weight"
             weights[key] = f.get_tensor(PREFIX + key).float()

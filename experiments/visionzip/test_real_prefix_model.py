@@ -17,12 +17,13 @@ import torch
 from openpi.models.pi0_config import Pi0Config
 from openpi.models_pytorch.pi0_pytorch import PI0Pytorch
 
-from inspect_libero10_inputs import main as prepare_observation
+from inspect_libero10_inputs import checkpoint_file, main as prepare_observation
 from prefix_inputs import prepare_prefix_inputs
 
 
 @torch.inference_mode()
 def main():
+    checkpoint = checkpoint_file()
     torch.set_num_threads(4)
 
     available_kib = next(
@@ -73,7 +74,7 @@ def main():
     model = PI0Pytorch(config)
     safetensors.torch.load_model(
         model,
-        "/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors",
+        str(checkpoint),
         strict=True,
         device="cpu",
     )

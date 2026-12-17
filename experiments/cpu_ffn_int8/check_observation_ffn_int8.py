@@ -35,7 +35,7 @@ from openpi.policies.policy import Policy
 from openpi.shared import normalize
 
 from inspect_libero10_inputs import (
-    LocalTokenizer, OBS_PATH, STATS_DIR, TOKENIZER_PATH,
+    LocalTokenizer, checkpoint_file, observation_path, stats_dir, tokenizer_path,
 )
 from prefix_inputs import prepare_prefix_inputs
 
@@ -46,6 +46,10 @@ class CaptureComplete(Exception):
 
 @torch.inference_mode()
 def main():
+    checkpoint = checkpoint_file()
+    observation = observation_path()
+    stats_path = stats_dir()
+    tokenizer_file = tokenizer_path()
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
 
@@ -76,7 +80,7 @@ def main():
     model = PI0Pytorch(config)
     safetensors.torch.load_model(
         model,
-        "/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors",
+        str(checkpoint),
         strict=True,
         device="cpu",
     )
@@ -122,8 +126,8 @@ def main():
         )
         raise RuntimeError("첫 FFN 입력을 포착하지 못했습니다.")
 
-    tokenizer = LocalTokenizer(TOKENIZER_PATH, config.max_token_len)
-    stats = normalize.load(STATS_DIR)
+    tokenizer = LocalTokenizer(tokenizer_file, config.max_token_len)
+    stats = normalize.load(stats_path)
 
     policy = Policy(
         model,
@@ -143,7 +147,7 @@ def main():
     )
     policy._sample_actions = capture_sampler
 
-    with np.load(OBS_PATH, allow_pickle=False) as saved:
+    with np.load(observation, allow_pickle=False) as saved:
         observation = {
             key: saved[key].copy()
             for key in (

@@ -1,3 +1,6 @@
+# Modified from OpenPI to add vision-token pooling, trailing language-padding
+# trimming, and inactive-camera filtering options.
+
 import dataclasses
 from typing import TYPE_CHECKING, Literal
 

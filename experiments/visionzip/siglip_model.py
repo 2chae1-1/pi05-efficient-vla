@@ -1,9 +1,20 @@
+import os
 from pathlib import Path
 
 import numpy as np
 import torch
 from torch import nn
 import torch.nn.functional as F
+
+
+def siglip_weights():
+    value = os.environ.get("SIGLIP_WEIGHTS")
+    if not value:
+        raise ValueError("Set SIGLIP_WEIGHTS to the local SigLIP .npz file.")
+    path = Path(value).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"SIGLIP_WEIGHTS file not found: {path}")
+    return path
 
 
 class Pi05SigLIP(nn.Module):
@@ -138,6 +149,7 @@ class Pi05SigLIP(nn.Module):
 
 @torch.inference_mode()
 def main():
+    weight_path = siglip_weights()
     if not torch.cuda.is_available():
         raise RuntimeError("GPU를 사용할 수 없어.")
     if torch.cuda.device_count() != 1:
@@ -150,10 +162,6 @@ def main():
     # 실험을 시작하기 위한 보수적인 여유 공간 기준
     if free_bytes < 2.5 * 1024**3:
         raise RuntimeError("GPU 여유가 2.5GiB 미만이라 중단했어.")
-
-    weight_path = (
-        Path.home() / "vla_lab/checkpoints/pi05_siglip_fp32.npz"
-    )
 
     print("SigLIP 가중치 로드 중...", flush=True)
     model = Pi05SigLIP(weight_path, device).eval()

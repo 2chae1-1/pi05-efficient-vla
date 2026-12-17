@@ -255,7 +255,7 @@ def main(*, save_diagnostics=False):
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     run_kind = 'diagnostic' if save_diagnostics else 'rollout'
-    out = Path("/home/intern01/vla_lab/outputs/visionzip") / (
+    out = REPO / "outputs/visionzip" / (
         f"{run_kind}_{stamp}"
     )
     out.mkdir(parents=True, exist_ok=False)

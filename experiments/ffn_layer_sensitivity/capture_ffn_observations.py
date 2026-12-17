@@ -7,8 +7,6 @@ from pathlib import Path
 import runpy
 import subprocess
 
-UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
-os.environ["CUDA_VISIBLE_DEVICES"] = ""
 os.environ["MUJOCO_GL"] = "osmesa"
 os.environ["PYOPENGL_PLATFORM"] = "osmesa"
 os.environ["OMP_NUM_THREADS"] = "2"
@@ -25,8 +23,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
+    gpu_uuid = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    if not gpu_uuid.startswith("GPU-") or "," in gpu_uuid:
+        parser.error("Set CUDA_VISIBLE_DEVICES to the T400 UUID for the occupancy check.")
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
     occupied = subprocess.check_output([
-        "nvidia-smi", "-i", UUID, "--query-compute-apps=pid", "--format=csv,noheader"
+        "nvidia-smi", "-i", gpu_uuid, "--query-compute-apps=pid", "--format=csv,noheader"
     ], universal_newlines=True).strip()
     if occupied:
         raise RuntimeError("T400 is occupied. No process was stopped.")

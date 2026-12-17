@@ -1,23 +1,19 @@
+import argparse
 import csv
 import json
 import os
 import statistics
 import subprocess
-import sys
 import time
 import urllib.request
 from pathlib import Path
 
 
-BASE = Path("/home/intern01/vla_lab")
 EXPERIMENT = Path(__file__).resolve().parent
-OUT = BASE / "outputs/visionzip/campaign_init0_3_seed123"
-
 REPO = EXPERIMENT.parents[1]
-EVAL = Path("/data/intern01/libero-eval")
-PYTHON = EVAL / ".venv/bin/python"
+OUT = REPO / "outputs/visionzip/campaign_init0_3_seed123"
 
-PREVIOUS = BASE / (
+PREVIOUS = REPO / (
     "outputs/visionzip/rollout_20261130T144226_103771Z"
 )
 MODES = ("dense", "merge128")
@@ -190,24 +186,7 @@ def summarize(state, status):
     return summary
 
 
-def run_one(state, task, init, mode, deadline):
-    env = os.environ.copy()
-    env.update({
-        "CUDA_VISIBLE_DEVICES": "",
-        "LIBERO_CONFIG_PATH": str(EVAL / "config"),
-        "MUJOCO_GL": "osmesa",
-        "PYOPENGL_PLATFORM": "osmesa",
-        "PYTHONPATH": (
-            f"{REPO}/third_party/libero:"
-            f"{REPO}/packages/openpi-client/src"
-        ),
-    })
-    library = str(EVAL / "osmesa/usr/lib/x86_64-linux-gnu")
-    env["LD_LIBRARY_PATH"] = library + (
-        ":" + env["LD_LIBRARY_PATH"]
-        if env.get("LD_LIBRARY_PATH") else ""
-    )
-
+def run_one(state, task, init, mode, deadline, python, env):
     for retry in range(2):
         remaining = deadline - time.monotonic()
         if remaining < 30:
@@ -216,7 +195,7 @@ def run_one(state, task, init, mode, deadline):
         attempt_id = len(state["attempts"]) + 1
         stdout_path = OUT / f"attempt_{attempt_id:04d}.log"
         command = [
-            str(PYTHON), "-u", str(EXPERIMENT / "rollout_visionzip.py"),
+            str(python), "-u", str(EXPERIMENT / "rollout_visionzip.py"),
             "--task-id", str(task),
             "--init-id", str(init),
             "--seed", str(SEED),
@@ -286,6 +265,33 @@ def run_one(state, task, init, mode, deadline):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--libero-python", type=Path, default=os.environ.get("LIBERO_PYTHON"))
+    args = parser.parse_args()
+    if args.libero_python is None:
+        parser.error("Set --libero-python or LIBERO_PYTHON to the LIBERO interpreter.")
+    python = args.libero_python.expanduser().absolute()
+    if not python.is_file():
+        parser.error(f"LIBERO interpreter not found: {python}")
+    env = os.environ.copy()
+    for name in ("LIBERO_CONFIG_PATH", "LIBERO_OSMESA_LIB_DIR"):
+        value = env.get(name)
+        if not value or not Path(value).expanduser().is_dir():
+            parser.error(f"Set {name} to an existing directory.")
+        env[name] = str(Path(value).expanduser().resolve())
+    libero_source = REPO / "third_party/libero"
+    if not (libero_source / "libero").is_dir():
+        raise SystemExit(f"LIBERO source not found: {libero_source}")
+    env.update({
+        "CUDA_VISIBLE_DEVICES": "",
+        "MUJOCO_GL": "osmesa",
+        "PYOPENGL_PLATFORM": "osmesa",
+        "PYTHONPATH": os.pathsep.join((str(libero_source), str(REPO / "packages/openpi-client/src"))),
+    })
+    env["LD_LIBRARY_PATH"] = env["LIBERO_OSMESA_LIB_DIR"] + (
+        os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""
+    )
+
     OUT.mkdir(parents=True, exist_ok=True)
     state_path = OUT / "state.json"
     if state_path.exists():
@@ -336,7 +342,7 @@ def main():
                     missing.reverse()
 
                 for mode in missing:
-                    run_one(state, task, init, mode, deadline)
+                    run_one(state, task, init, mode, deadline, python, env)
                 summary = summarize(state, "running")
                 log(
                     f"누적 완료: {summary['completed_episodes']}/80회, "

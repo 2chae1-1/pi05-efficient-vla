@@ -1,3 +1,7 @@
+# Modified from OpenPI to add single-condition LIBERO evaluation, paired-run
+# model and action checks, deterministic request noise seeds, observation
+# capture, and JSON rollout summaries.
+
 import collections
 import dataclasses
 import json

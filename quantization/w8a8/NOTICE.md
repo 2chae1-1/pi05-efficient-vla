@@ -24,7 +24,7 @@
 - Existing OpenPI `LICENSE` and `LICENSE_GEMMA.txt` remain applicable and unchanged.
 - BitBLAS is an external runtime dependency, not vendored here. Its upstream project
   is [microsoft/BitBLAS](https://github.com/microsoft/BitBLAS) (MIT).
-  A working BitBLAS/TVM build revision is **not verified or pinned** by this port.
+  A reproducible BitBLAS/TVM build revision for the successful run remains unverified.
 - Candidate checkpoint: [fatdove/pi05-libero-w8a8](https://huggingface.co/fatdove/pi05-libero-w8a8).
   Revision `2c9896f69be4a7dc7d7604688de3cd9e6a8ebeee` verified via Hub API on 2026-11-01.
   Public model card declares Apache-2.0; original OpenPI/Gemma terms remain relevant.
@@ -34,4 +34,10 @@
   not locally authored model weights or evidence of verified training provenance.
   The public 180-layer format matches the existing loader contract; added loading/probe
   progress logs and CPU compatibility regressions without changing quantization math.
-  Actual full-checkpoint loading, GPU/Jetson execution and LIBERO evaluation remain unverified.
+  Initial validation strictly loaded all 180 Linear layers from the public checkpoint.
+  BitBLAS kernel preparation stopped at the `Matmul.torch_func` attribute error.
+  A later synthetic-input run on an RTX A6000 reported BitBLAS calls from all
+  180 INT8 layers. Speedup over FP and total GPU VRAM savings remain unproven.
+  Jetson execution and LIBERO closed-loop evaluation remain unverified.
+  [Initial GPU diagnostics](../../GPU_HANDOFF.md#41-bitblas-010post1-커널-준비-오류-진단) ·
+  [Detailed W8A8 results and limits](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계).

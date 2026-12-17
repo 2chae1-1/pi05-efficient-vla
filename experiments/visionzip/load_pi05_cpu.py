@@ -21,6 +21,12 @@ from openpi.models_pytorch.pi0_pytorch import PI0Pytorch
 
 
 def main():
+    root = os.environ.get("OPENPI_CHECKPOINT_DIR")
+    if not root:
+        raise ValueError("Set OPENPI_CHECKPOINT_DIR to the local pi05_libero checkpoint directory.")
+    checkpoint = Path(root).expanduser().resolve() / "model.safetensors"
+    if not checkpoint.is_file():
+        raise FileNotFoundError(f"OPENPI_CHECKPOINT_DIR is missing {checkpoint}")
     torch.set_num_threads(4)
 
     # 사용 가능한 시스템 RAM 확인
@@ -35,13 +41,6 @@ def main():
     print(f"사용 가능한 RAM: {available_gib:.1f} GiB", flush=True)
     if available_gib < 32:
         raise RuntimeError("RAM 여유가 32GiB 미만이라 중단했어.")
-
-    checkpoint = Path(
-        "/data/intern01/checkpoints/pi05_libero_bf16/"
-        "model.safetensors"
-    )
-    if not checkpoint.is_file():
-        raise FileNotFoundError(checkpoint)
 
     config = Pi0Config(
         pi05=True,

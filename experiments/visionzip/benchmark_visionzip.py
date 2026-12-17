@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 import torch
 
-from siglip_model import Pi05SigLIP
+from siglip_model import Pi05SigLIP, siglip_weights
 from visionzip import compress_tokens
 
 
@@ -76,9 +76,9 @@ def main():
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
 
-    root = Path.home() / "vla_lab"
+    root = Path(__file__).resolve().parents[2]
     image_path = root / "data/libero_base_frame.png"
-    weight_path = root / "checkpoints/pi05_siglip_fp32.npz"
+    weight_path = siglip_weights()
 
     with Image.open(image_path) as source:
         image = source.convert("RGB").resize(

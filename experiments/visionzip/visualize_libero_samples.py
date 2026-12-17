@@ -8,7 +8,8 @@ import pyarrow.parquet as pq
 from PIL import Image, ImageDraw
 import torch
 
-from siglip_model import Pi05SigLIP
+from extract_libero_image import libero_dataset
+from siglip_model import Pi05SigLIP, siglip_weights
 from visionzip import compress_tokens
 from visualize_compression import show_patches
 
@@ -45,11 +46,8 @@ def main():
     if free_bytes < 2.5 * 1024**3:
         raise RuntimeError("GPU 여유가 부족해서 중단했어.")
 
-    root = Path.home() / "vla_lab"
-    dataset = Path(
-        "/data/intern01/cache/huggingface/lerobot/"
-        "physical-intelligence/libero"
-    )
+    root = Path(__file__).resolve().parents[2]
+    dataset = libero_dataset()
 
     info = json.loads(
         (dataset / "meta/info.json").read_text(encoding="utf-8")
@@ -82,7 +80,7 @@ def main():
 
     print("SigLIP 가중치 로드 중...", flush=True)
     model = Pi05SigLIP(
-        root / "checkpoints/pi05_siglip_fp32.npz", device
+        siglip_weights(), device
     ).eval()
 
     records = []

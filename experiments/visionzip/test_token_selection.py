@@ -1,8 +1,6 @@
-from pathlib import Path
-
 import torch
 
-from siglip_model import Pi05SigLIP
+from siglip_model import Pi05SigLIP, siglip_weights
 from visionzip import select_dominant_tokens
 
 
@@ -20,9 +18,7 @@ def main():
     if free_bytes < 2.5 * 1024**3:
         raise RuntimeError("GPU 여유가 2.5GiB 미만이라 중단했어.")
 
-    weight_path = (
-        Path.home() / "vla_lab/checkpoints/pi05_siglip_fp32.npz"
-    )
+    weight_path = siglip_weights()
 
     print("SigLIP 가중치 로드 중...", flush=True)
     model = Pi05SigLIP(weight_path, device).eval()
