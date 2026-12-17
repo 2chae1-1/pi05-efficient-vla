@@ -87,6 +87,7 @@ def _make_model(*, enabled=False):
     model.config = Pi0Config(pi05=True, action_dim=2, action_horizon=3, pytorch_compile_mode=None)
     model.config = dataclasses.replace(model.config, pytorch_skip_inactive_images=enabled)
     model.pi05 = True
+    model.vision_token_pooling = "none"
     model.gradient_checkpointing_enabled = False
     model.paligemma_with_expert = _TinyBackbone()
     model.action_in_proj = nn.Linear(2, 4)
