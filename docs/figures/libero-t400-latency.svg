@@ -5,21 +5,22 @@
   <g font-family="system-ui, Segoe UI, sans-serif" fill="#182b3e">
     <text x="26" y="39" font-size="24" font-weight="700">Fixed-observation policy latency</text>
     <text x="26" y="64" font-size="15" fill="#43596e">CPU–NVIDIA T400 · pre-integration medians · independent A/B runs</text>
+    <rect x="26" y="80" width="704" height="244" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
     <g stroke="#d3dde6">
-      <path d="M178 109V295 M330 109V295 M482 109V295 M634 109V295"/>
+      <path d="M178 109V181 M330 109V181 M482 109V181 M634 109V181 M178 211V295 M330 211V295 M482 211V295 M634 211V295"/>
       <path d="M178 295H634" stroke="#8295a8"/>
     </g>
     <g font-size="16" font-weight="700">
-      <text x="26" y="102">Inactive camera skipping</text>
+      <text x="42" y="102">Inactive camera skipping</text>
       <text x="710" y="102" text-anchor="end" fill="#00675f">27.9% lower</text>
-      <text x="26" y="204">Gemma language FFN p10</text>
+      <text x="42" y="204">Gemma language FFN p10</text>
       <text x="710" y="204" text-anchor="end" fill="#00675f">8.0% lower</text>
     </g>
     <g font-size="15">
-      <text x="26" y="134">Dense</text>
-      <text x="26" y="166">Skip inactive view</text>
-      <text x="26" y="236">Dense</text>
-      <text x="26" y="268">Pruned</text>
+      <text x="42" y="134">Dense</text>
+      <text x="42" y="166">Skip inactive view</text>
+      <text x="42" y="236">Dense</text>
+      <text x="42" y="268">Pruned</text>
     </g>
     <g fill="#54738d">
       <rect x="178" y="116" width="393.794" height="24" rx="4"/>

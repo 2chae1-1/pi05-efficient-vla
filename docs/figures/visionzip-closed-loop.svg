@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="756" height="452" viewBox="0 0 756 452" role="img" aria-labelledby="title desc">
+  <title id="title">VisionZip closed-loop evaluation</title>
+  <desc id="desc">Dense versus VisionZip merge128 on LIBERO-10. Mean latency per request is 9.865 versus 8.026 seconds, success is 39 of 40 versus 32 of 40 episodes, mean episode time is 542.9 versus 591.5 seconds, and total policy requests are 2,029 versus 2,681.</desc>
+  <rect x="1" y="1" width="754" height="450" rx="14" fill="#f7fafc" stroke="#b6c4d2"/>
+  <g font-family="system-ui, Segoe UI, sans-serif" fill="#182b3e">
+    <text x="26" y="39" font-size="24" font-weight="700">VisionZip closed-loop evaluation</text>
+    <text x="26" y="64" font-size="15" fill="#43596e">LIBERO-10 · 40 episodes per mode · episode time includes failures</text>
+    <g font-size="14">
+      <rect x="26" y="82" width="11" height="11" rx="2" fill="#54738d"/>
+      <text x="43" y="92">Dense</text>
+      <rect x="107" y="82" width="11" height="11" rx="2" fill="#00766d"/>
+      <text x="124" y="92">VisionZip merge128</text>
+    </g>
+    <g transform="translate(26 113)">
+      <rect width="342" height="148" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
+      <text x="16" y="28" font-size="16" font-weight="700">Mean latency per request</text>
+      <path d="M16 45V109 M125 45V109 M234 45V109" stroke="#d3dde6"/>
+      <path d="M16 109H234" stroke="#8295a8"/>
+      <rect x="16" y="50" width="215.057" height="18" rx="3" fill="#54738d"/>
+      <rect x="16" y="77" width="174.9668" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="326" y="64">9.865 s</text>
+        <text x="326" y="91">8.026 s</text>
+      </g>
+      <g font-size="13" fill="#43596e">
+        <text x="16" y="130">0</text>
+        <text x="125" y="130" text-anchor="middle">5</text>
+        <text x="234" y="130" text-anchor="end">10 s</text>
+      </g>
+    </g>
+    <g transform="translate(388 113)">
+      <rect width="342" height="148" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
+      <text x="16" y="28" font-size="16" font-weight="700">LIBERO-10 task success</text>
+      <path d="M16 45V109 M125 45V109 M234 45V109" stroke="#d3dde6"/>
+      <path d="M16 109H234" stroke="#8295a8"/>
+      <rect x="16" y="50" width="212.55" height="18" rx="3" fill="#54738d"/>
+      <rect x="16" y="77" width="174.4" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="326" y="64">39/40</text>
+        <text x="326" y="91">32/40</text>
+      </g>
+      <g font-size="13" fill="#43596e">
+        <text x="16" y="130">0</text>
+        <text x="125" y="130" text-anchor="middle">20</text>
+        <text x="234" y="130" text-anchor="end">40 episodes</text>
+      </g>
+    </g>
+    <g transform="translate(26 278)">
+      <rect width="342" height="148" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
+      <text x="16" y="28" font-size="16" font-weight="700">Mean episode time</text>
+      <path d="M16 45V109 M125 45V109 M234 45V109" stroke="#d3dde6"/>
+      <path d="M16 109H234" stroke="#8295a8"/>
+      <rect x="16" y="50" width="197.2537" height="18" rx="3" fill="#54738d"/>
+      <rect x="16" y="77" width="214.9117" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="326" y="64">542.9 s</text>
+        <text x="326" y="91">591.5 s</text>
+      </g>
+      <g font-size="13" fill="#43596e">
+        <text x="16" y="130">0</text>
+        <text x="125" y="130" text-anchor="middle">300</text>
+        <text x="234" y="130" text-anchor="end">600 s</text>
+      </g>
+    </g>
+    <g transform="translate(388 278)">
+      <rect width="342" height="148" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
+      <text x="16" y="28" font-size="16" font-weight="700">Total policy requests</text>
+      <path d="M16 45V109 M125 45V109 M234 45V109" stroke="#d3dde6"/>
+      <path d="M16 109H234" stroke="#8295a8"/>
+      <rect x="16" y="50" width="147.4407" height="18" rx="3" fill="#54738d"/>
+      <rect x="16" y="77" width="194.8193" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="326" y="64">2,029</text>
+        <text x="326" y="91">2,681</text>
+      </g>
+      <g font-size="13" fill="#43596e">
+        <text x="16" y="130">0</text>
+        <text x="125" y="130" text-anchor="middle">1,500</text>
+        <text x="234" y="130" text-anchor="end">3,000</text>
+      </g>
+    </g>
+  </g>
+</svg>

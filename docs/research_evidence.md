@@ -31,7 +31,9 @@ CPU에서 Prefix를 만들고 NVIDIA T400에서 Denoising을 실행하는 두 �
 
 보고서에서는 태스크 6·8·9에 실패가 집중됐습니다. 태스크 6의 초기 상태 0에서 Dense는 **215스텝·43요청** 후 성공했고, `merge128`은 **520스텝·104요청**까지 진행한 뒤 실패했습니다. 같은 Dense 궤적에서 관측 26개를 추출해 동일 노이즈로 재생했을 때에도 일부 위치 성분의 행동 명령이 달랐습니다. 토큰 병합으로 경계나 상대 위치 정보가 약해졌을 가능성은 후속 가설입니다. 폐루프 결과는 압축 시 요청 단위 비용이 줄더라도 재계획이 늘고 성공률과 에피소드 시간이 악화될 수 있음을 보여줍니다. 연구 브리프 §5.3, 자료 E 1–2쪽 및 F 1–4·13쪽 요약. [롤아웃 진단](../experiments/visionzip/rollout_visionzip_diagnostic.py) · [분할 추론 계측](../experiments/visionzip/split_t400_timed.py)
 
-README의 토큰 오버레이는 공개 [Physical Intelligence LIBERO 데이터셋](https://huggingface.co/datasets/physical-intelligence/libero)의 시뮬레이션 프레임을 리사이즈하고 토큰 위치를 표시한 이미지입니다. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [단일 프레임 추출](../experiments/visionzip/extract_libero_image.py) · [에피소드 시각화](../experiments/visionzip/visualize_libero_samples.py)
+![LIBERO 장면의 원본 256토큰, 주요 토큰 96개, 병합 기준점 32개 비교](../experiments/visionzip/comparison_96_128.png)
+
+토큰 오버레이는 공개 LIBERO 데이터의 시뮬레이션 프레임을 리사이즈해 주요 토큰(노란색)과 병합 기준점(청록색)을 표시한 이미지입니다. [Physical Intelligence LIBERO 데이터셋](https://huggingface.co/datasets/physical-intelligence/libero) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [단일 프레임 추출](../experiments/visionzip/extract_libero_image.py) · [에피소드 시각화](../experiments/visionzip/visualize_libero_samples.py)
 
 ## 레이어 민감도와 Action Expert 프루닝
 
@@ -63,6 +65,15 @@ README의 토큰 오버레이는 공개 [Physical Intelligence LIBERO 데이터�
 비균일 후보는 같은 예산의 균일 후보보다 2개 에피소드를 더 성공했습니다. 두 후보 모두 Dense보다 GPU 피크 메모리가 **7.8% 감소**했습니다. 기준 모델에서 Expert Denoising은 전체 정책 추론 시간의 약 **8.1%**였고, 해당 구간 자체의 개선폭은 약 **1.4–1.5%**였습니다. 전체 정책 추론 시간은 두 후보 모두 Dense보다 길었습니다. 이 결과를 바탕으로 추가 지연 최적화에서는 Expert보다 언어 FFN에 우선순위를 뒀습니다.
 
 ## Lightweight 후보 선택
+
+Avg와 Max는 SigLIP·Projector 이후 베이스 카메라의 가로 인접 쌍을 집계해 모두 **256 → 128토큰**으로 줄였습니다. 손목 시점의 256토큰은 유지했습니다. 다음 기록은 통합 이전 연구 브리프 §5.1의 고정 관측 지연 중앙값과 별도 폐루프 성공 집계입니다. [Pooling 구현과 비교 설정](pi05_libero_vision_pooling.md)
+
+| 비교 | 기준 | Avg Pooling | Max Pooling |
+| --- | --- | --- | --- |
+| 두 시점 Dense 파일럿 | Pooling OFF · 8.603초, 6/6 | 6.675초, 5/6 | 7.062초, 6/6 |
+| Gemma p10 직접 비교 | 두 Pooling 모드 비교 | 7.698초, 29/30 | 6.813초, 29/30 |
+
+p10에서 Max의 지연 중앙값은 Avg보다 **11.5%** 짧았고, 폐루프 30쌍의 성공 여부는 모두 일치했습니다.
 
 초기 p10 + Max Pooling과 후속 p15 + 후행 패딩 제거 + Max Pooling을 거쳐, 공유용 `final`을 두 시점과 Pooling 없음으로 구성했습니다. 후속 80조건 기록에서 두 시점 Dense(패딩·Pooling OFF)는 **78/80**, p15 + 패딩 제거 + Max Pooling은 **72/80**이었습니다. Pool-off 후보는 Max Pooling의 LIBERO-10 실패 5건 중 4건을 회복했고 별도 50건 중 47건을 성공해, 선별 사례를 포함한 중간 합계 **51/55**가 보고됐습니다. 이 표본에는 실패를 기준으로 골라 재평가한 사례가 포함되고 25조건이 미완료 상태여서, 앞선 80조건 성공률과 직접 비교하기 어렵습니다. 공유용 설정의 동일 80조건 평가와 지연은 미확인입니다. 이 실험의 80조건은 VisionZip의 80회와 별개입니다. 연구 브리프 §5.2. [Lightweight 실행 가이드](pi05_libero_lightweight.md) · [서버 설정](../scripts/serve_libero_lightweight.py)
 

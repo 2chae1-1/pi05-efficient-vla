@@ -1,54 +1,84 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="756" height="455" viewBox="0 0 756 455" role="img" aria-labelledby="title desc">
-  <title id="title">Action Expert · 동일 예산에서의 채널 배분</title>
-  <desc id="desc">균일 배분에서 비균일 배분으로 바꾼 행동 RMSE: 선정 관측 0.022977에서 0.018990, 새 초기 상태 0.022276에서 0.018416, 중간 관측 0.023931에서 0.019286. 후속 구조적 프루닝의 성공은 20/24에서 22/24였습니다.</desc>
-  <rect x="1" y="1" width="754" height="453" rx="14" fill="#f7fafc" stroke="#b6c4d2"/>
-  <g font-family="system-ui, Malgun Gothic, Apple SD Gothic Neo, sans-serif" fill="#182b3e">
-    <text x="26" y="38" font-size="23" font-weight="700">Action Expert · 동일 예산에서의 채널 배분</text>
-    <text x="26" y="62" font-size="15" fill="#43596e">통합 이전 연구 보고서 · 마스킹과 후속 구조적 프루닝</text>
-    <rect x="26" y="81" width="11" height="11" rx="2" fill="#54738d"/>
-    <text x="43" y="91" font-size="14">Uniform</text>
-    <rect x="136" y="81" width="11" height="11" rx="2" fill="#00766d"/>
-    <text x="153" y="91" font-size="14">Non-uniform</text>
-    <g>
-      <text x="26" y="125" font-size="16" font-weight="700">마스킹 · 첫 5개 행동의 평균 RMSE</text>
-      <path d="M26 162V218 M150 162V218 M274 162V218 M26 251V307 M150 251V307 M274 251V307 M26 340V406 M150 340V406 M274 340V406" stroke="#d3dde6"/>
-      <path d="M26 406H274" stroke="#8295a8"/>
-      <text x="26" y="157" font-size="14">배분 선정 관측 · 30개 조건</text>
-      <rect x="26" y="165" width="227.9318" height="19" rx="3" fill="#54738d"/>
-      <text x="348" y="179" font-size="15" font-weight="700" text-anchor="end">0.022977</text>
-      <rect x="26" y="192" width="188.3808" height="19" rx="3" fill="#00766d"/>
-      <text x="348" y="206" font-size="15" font-weight="700" text-anchor="end">0.018990</text>
-      <text x="26" y="246" font-size="14">새 초기 상태 · 90개 조건</text>
-      <rect x="26" y="254" width="220.9779" height="19" rx="3" fill="#54738d"/>
-      <text x="348" y="268" font-size="15" font-weight="700" text-anchor="end">0.022276</text>
-      <rect x="26" y="281" width="182.6867" height="19" rx="3" fill="#00766d"/>
-      <text x="348" y="295" font-size="15" font-weight="700" text-anchor="end">0.018416</text>
-      <text x="26" y="335" font-size="14">작업 중간 관측 · 30개 조건</text>
-      <rect x="26" y="343" width="237.3955" height="19" rx="3" fill="#54738d"/>
-      <text x="348" y="357" font-size="15" font-weight="700" text-anchor="end">0.023931</text>
-      <rect x="26" y="370" width="191.3171" height="19" rx="3" fill="#00766d"/>
-      <text x="348" y="384" font-size="15" font-weight="700" text-anchor="end">0.019286</text>
-      <g fill="#43596e" font-size="13">
-        <text x="26" y="427" text-anchor="start">0</text>
-        <text x="150" y="427" text-anchor="middle">0.0125</text>
-        <text x="274" y="427" text-anchor="end">0.025</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="756" height="452" viewBox="0 0 756 452" role="img" aria-labelledby="title desc">
+  <title id="title">Action Expert channel allocation</title>
+  <desc id="desc">Uniform versus non-uniform masking at the same channel budget. Mean action RMSE is 0.022977 versus 0.018990 for allocation selection, 0.022276 versus 0.018416 on new initial states, and 0.023931 versus 0.019286 on mid-episode inputs. Subsequent structured pruning succeeds on 20 of 24 versus 22 of 24 episodes, with 24 of 24 for Dense.</desc>
+  <rect x="1" y="1" width="754" height="450" rx="14" fill="#f7fafc" stroke="#b6c4d2"/>
+  <g font-family="system-ui, Segoe UI, sans-serif" fill="#182b3e">
+    <text x="26" y="39" font-size="24" font-weight="700">Action Expert channel allocation</text>
+    <text x="26" y="64" font-size="15" fill="#43596e">Matched channel budget · masking and follow-up structured pruning</text>
+    <g font-size="14">
+      <rect x="26" y="82" width="11" height="11" rx="2" fill="#54738d"/>
+      <text x="43" y="92">Uniform</text>
+      <rect x="121" y="82" width="11" height="11" rx="2" fill="#00766d"/>
+      <text x="138" y="92">Non-uniform</text>
+      <rect x="252" y="82" width="11" height="11" rx="2" fill="#8295a8"/>
+      <text x="269" y="92">Dense reference</text>
+    </g>
+    <rect x="26" y="113" width="342" height="313" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
+    <rect x="388" y="113" width="342" height="313" rx="10" fill="#ffffff" stroke="#b6c4d2"/>
+    <text x="42" y="137" font-size="16" font-weight="700">Masking · mean action RMSE</text>
+    <g transform="translate(42 155)">
+      <text y="0" font-size="14">Allocation selection · 30 cases</text>
+      <text x="310" y="0" text-anchor="end" fill="#00675f" font-size="13" font-weight="700">−17.35%</text>
+      <path d="M0 13V66 M109 13V66 M218 13V66" stroke="#d3dde6"/>
+      <path d="M0 66H218" stroke="#8295a8"/>
+      <rect y="15" width="200.3594" height="18" rx="3" fill="#54738d"/>
+      <rect y="41" width="165.5928" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="310" y="29">0.022977</text>
+        <text x="310" y="55">0.018990</text>
       </g>
     </g>
-    <g>
-      <text x="398" y="125" font-size="16" font-weight="700">구조적 프루닝 · 폐루프 성공률</text>
-      <path d="M398 162V228 M522 162V228 M646 162V228" stroke="#d3dde6"/>
-      <path d="M398 228H646" stroke="#8295a8"/>
-      <text x="398" y="157" font-size="14">후속 평가 · 모델당 24회</text>
-      <rect x="398" y="165" width="206.6667" height="19" rx="3" fill="#54738d"/>
-      <text x="720" y="179" font-size="15" font-weight="700" text-anchor="end">20/24</text>
-      <rect x="398" y="192" width="227.3333" height="19" rx="3" fill="#00766d"/>
-      <text x="720" y="206" font-size="15" font-weight="700" text-anchor="end">22/24</text>
-      <g fill="#43596e" font-size="13">
-        <text x="398" y="249" text-anchor="start">0</text>
-        <text x="522" y="249" text-anchor="middle">12</text>
-        <text x="646" y="249" text-anchor="end">24건</text>
+    <g transform="translate(42 242)">
+      <text y="0" font-size="14">New initial states · 90 cases</text>
+      <text x="310" y="0" text-anchor="end" fill="#00675f" font-size="13" font-weight="700">−17.33%</text>
+      <path d="M0 13V66 M109 13V66 M218 13V66" stroke="#d3dde6"/>
+      <path d="M0 66H218" stroke="#8295a8"/>
+      <rect y="15" width="194.2467" height="18" rx="3" fill="#54738d"/>
+      <rect y="41" width="160.5875" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="310" y="29">0.022276</text>
+        <text x="310" y="55">0.018416</text>
       </g>
-      <text x="398" y="290" fill="#43596e" font-size="14">Dense 기준 · 24/24 (100%)</text>
+    </g>
+    <g transform="translate(42 329)">
+      <text y="0" font-size="14">Mid-episode inputs · 30 cases</text>
+      <text x="310" y="0" text-anchor="end" fill="#00675f" font-size="13" font-weight="700">−19.41%</text>
+      <path d="M0 13V66 M109 13V66 M218 13V66" stroke="#d3dde6"/>
+      <path d="M0 66H218" stroke="#8295a8"/>
+      <rect y="15" width="208.6783" height="18" rx="3" fill="#54738d"/>
+      <rect y="41" width="168.1739" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="310" y="29">0.023931</text>
+        <text x="310" y="55">0.019286</text>
+      </g>
+    </g>
+    <g font-size="13" fill="#43596e">
+      <text x="42" y="414">0</text>
+      <text x="151" y="414" text-anchor="middle">0.0125</text>
+      <text x="260" y="414" text-anchor="end">0.025</text>
+    </g>
+    <g transform="translate(404 113)">
+      <text y="24" font-size="16" font-weight="700">Structured pruning · closed-loop success</text>
+      <text y="44" font-size="14" fill="#43596e">24 episodes per model</text>
+      <path d="M0 57V152 M109 57V152 M218 57V152" stroke="#d3dde6"/>
+      <path d="M0 152H218" stroke="#8295a8"/>
+      <rect y="62" width="218" height="18" rx="3" fill="#8295a8"/>
+      <rect y="89" width="181.6667" height="18" rx="3" fill="#54738d"/>
+      <rect y="116" width="199.8333" height="18" rx="3" fill="#00766d"/>
+      <g font-size="15" font-weight="700" text-anchor="end">
+        <text x="310" y="76">24/24</text>
+        <text x="310" y="103">20/24</text>
+        <text x="310" y="130">22/24</text>
+      </g>
+      <g font-size="13" fill="#43596e">
+        <text y="173">0</text>
+        <text x="109" y="173" text-anchor="middle">12</text>
+        <text x="218" y="173" text-anchor="end">24 episodes</text>
+      </g>
+      <path d="M0 195H310" stroke="#d3dde6"/>
+      <text y="224" font-size="16" font-weight="700">Peak GPU memory</text>
+      <text y="254" font-size="23" font-weight="700" fill="#00675f">1,670.4 → 1,540.9 MiB</text>
+      <text y="277" font-size="14" fill="#43596e">Same reduction for both pruned variants</text>
     </g>
   </g>
 </svg>
