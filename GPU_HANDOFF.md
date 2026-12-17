@@ -1,9 +1,10 @@
 # π0.5 W8A8 GPU 벤치마크 인계
 
-목적은 기존 `scripts/benchmark_pi05_fp_w8a8.py`로 W8A8의 GPU 추론시간, VRAM,
-체크포인트 크기를 측정하는 것이다. 재학습·재양자화·LIBERO 에피소드/전체 성공률 평가는 실행하지 않는다.
-**실제 전체 모델 로딩, CUDA/BitBLAS 실행, GPU 성능 및 LIBERO 검증은 아직 완료하지 않았다.**
-Windows CPU 회귀 검사 통과를 GPU 성공으로 해석하면 안 된다.
+기존 `scripts/benchmark_pi05_fp_w8a8.py`로 W8A8의 GPU 추론 시간, VRAM, 체크포인트 크기를
+측정하는 인계 문서다. 절차의 범위는 고정 입력 벤치마크이며, 재학습·재양자화·LIBERO 에피소드 및
+전체 성공률 평가는 실행하지 않는다. 초기 Windows CPU 점검에서는 전체 모델 로딩, CUDA·BitBLAS 실행,
+GPU 성능, LIBERO를 검증하지 않았다. 초기 서버의 180개 계층 로딩과 커널 준비 실패는 아래에 기록했다.
+후속 RTX A6000의 합성 입력 실행과 FP 비교의 한계는 [상세 실험 기록](docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)에 정리했다.
 
 ## 1. 브랜치와 서버 환경 준비
 

@@ -1,4 +1,4 @@
-# π0.5 Efficient VLA — Model Compression & Inference Optimization
+# π0.5 Efficient VLA — 모델 경량화와 추론 최적화
 
 VLA 모델 경량화를 주제로 진행한 팀 스터디 프로젝트입니다. Quantization, Structured Pruning, Vision Token Compression을 담당해 Physical Intelligence의 공식 OpenPI π0.5 모델 구조와 추론 과정을 분석하고 `pi05_libero` 체크포인트에 경량화 기법을 적용했습니다.
 
@@ -6,7 +6,7 @@ LIBERO 시뮬레이션을 비롯한 실험에서 모델 파라미터 수, 추론
 
 **아래 지표의 실험 환경** · PyTorch · OpenPI π0.5 · NVIDIA T400 · LIBERO
 
-| **27.9%**<br>Policy Latency Reduction | **5.01%**<br>Model Parameter Reduction | **17.33%**<br>Holdout Action RMSE Reduction |
+| **27.9%**<br>정책 추론 지연 감소 | **5.01%**<br>모델 파라미터 감소 | **17.33%**<br>Holdout 행동 RMSE 감소 |
 | --- | --- | --- |
 | 비활성 카메라 생략<br>CPU–T400 고정 관측 중앙값 **10.363 → 7.471초** | Gemma 언어 FFN p10<br>전체 모델 파라미터 기준 | Action Expert 비균일 마스킹<br>동일 예산, 새 초기 상태 90개 조건 |
 

@@ -1,4 +1,4 @@
-# pi05_libero Action Expert / Language Backbone structured FFN pruning
+# `pi05_libero`의 Action Expert·언어 백본 FFN 구조적 프루닝
 
 이 실행기는 원본 dense PyTorch 체크포인트를 공식 OpenPI 로더로 읽고, 공식 BF16 선택 변환 후 선택한 대상의 FFN 중간 채널을 물리적으로 제거합니다. `--target expert`가 기본값이며 기존 Action Expert Baseline을 유지합니다. `--target language`는 Language Backbone만, `--target both`는 두 대상의 FFN을 제거합니다. 기존 `structured_ffn.py`의 대상 선택 및 **Magnitude Pruning을 재사용**하며 새로운 pruning 알고리즘은 추가하지 않습니다. 학습, gradient, calibration 데이터는 사용하지 않습니다. LIBERO 정확도를 보장하거나 SPAR/Wanda를 재현한 구현은 아닙니다. 공식 OpenPI 코드와 기존 W8A8 구현은 수정하지 않습니다.
 
@@ -16,7 +16,7 @@ python -m unittest pruning.test_lm_head_audit -v
 
 ## 원본 PyTorch 체크포인트 준비
 
-실제 실행에는 저장소의 Python 3.11 이상 환경과 README의 **PyTorch Support** 설치 절차가 필요합니다. 특히 저장소에서 지정한 `transformers==4.53.2` 및 `transformers_replace` 패치가 필요합니다. 실행기는 라이브러리나 환경을 자동 변경하지 않습니다.
+실제 실행에는 저장소의 Python 3.11 이상 환경과 [OpenPI PyTorch 설치 절차](../README_UPSTREAM.md#setup)가 필요합니다. 특히 저장소에서 지정한 `transformers==4.53.2` 및 `transformers_replace` 패치가 필요합니다. 실행기는 라이브러리나 환경을 자동 변경하지 않습니다.
 
 입력은 `model.safetensors`를 포함한 원본 dense `pi05_libero` 디렉터리입니다. 공개 `gs://openpi-assets/checkpoints/pi05_libero`에 JAX `params`만 있다면, 먼저 저장소의 공식 변환기를 사용합니다. 아래 명령의 `--checkpoint-dir`는 **JAX 체크포인트의 params 디렉터리**입니다.
 

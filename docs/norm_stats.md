@@ -1,6 +1,6 @@
 # Normalization statistics
 
-> This project updated the link to the original OpenPI fine-tuning guide.
+> 수정 고지. 공식 OpenPI 미세 조정 가이드로 연결되는 링크를 갱신했습니다.
 
 Following common practice, our models normalize the proprioceptive state inputs and action targets during policy training and inference. The statistics used for normalization are computed over the training data and stored alongside the model checkpoint.
 
@@ -27,7 +27,7 @@ For an example of a full training config that reloads normalization statistics, 
 
 **Note:** To successfully reload normalization statistics, it's important that your robot + dataset are following the action space definitions used in pre-training. We provide a detailed description of our action space definitions below.
 
-**Note #2:** Whether reloading normalization statistics is beneficial depends on the similarity of your robot and task to the robot and task distribution in the pre-training dataset. We recommend to always try both, reloading and training with a fresh set of statistics computed on your new dataset (see the [OpenPI fine-tuning guide](../README_UPSTREAM.md#2-defining-training-configs-and-running-training) for instructions on how to compute new statistics), and pick the one that works better for your task.
+**Note #2:** Whether reloading normalization statistics is beneficial depends on the similarity of your robot and task to the robot and task distribution in the pre-training dataset. We recommend to always try both, reloading and training with a fresh set of statistics computed on your new dataset (see the [OpenPI 미세 조정 가이드](../README_UPSTREAM.md#2-defining-training-configs-and-running-training) for instructions on how to compute new statistics), and pick the one that works better for your task.
 
 
 ## Provided Pre-training Normalization Statistics

@@ -1,6 +1,6 @@
 # LIBERO Benchmark
 
-> This project extended the upstream guide with a W8A8 evaluation workflow.
+> 수정 고지. 공식 LIBERO 가이드에 공개 W8A8 모델의 평가 절차를 추가했습니다.
 
 This example runs the LIBERO benchmark: https://github.com/Lifelong-Robot-Learning/LIBERO
 
@@ -21,12 +21,13 @@ git submodule update --init --recursive
 `examples/libero/main.py`의 관측 전처리·action 실행·성공률 계산은 그대로 사용한다.
 FP 모델이나 학습 데이터 다운로드, 재양자화, 학습, export는 필요 없다. PaliGemma tokenizer는 첫 실행 때 별도 캐시 다운로드가 필요하다.
 
-**실제 CUDA·LIBERO 검증은 실행하지 않았다.** 이 연결은 Windows의 정적·CPU 검사 범위에서만 확인했다.
+이 평가 절차를 작성할 당시 서버와 평가기의 연결은 Windows 정적·CPU 검사 범위에서 확인했다. 실제 CUDA·LIBERO 평가는 실행하지 않았다.
 Python 3.11 문법 AST·메모리 내 컴파일, 서버 Ruff 검사, 기존 CPU 회귀 21개,
 의존성을 대체한 서버 연결 검사 10개 및 실제 Tyro 0.9.22 CLI 파싱 검사 11개를 통과했다.
 CLI 검사는 무거운 import와 평가 함수 본문을 제외했으며 모델 로딩·네트워크·시뮬레이터 실행 검증이 아니다.
 BitBLAS/TVM의 호환 버전·빌드는 아직 미확정이며, 아래 설치 명령만으로 GPU 실행이 검증되지는 않는다.
 기존 Docker 서버 이미지에는 BitBLAS가 없으므로 W8A8은 아래 호스트 서버 경로를 사용한다.
+후속 RTX A6000 실행에서는 합성 입력으로 INT8 커널 호출을 확인했다. W8A8의 LIBERO 폐루프 성공률은 미확인이다. [후속 GPU 실행 기록](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
 
 ### 1. 브랜치와 체크포인트 다운로드
 

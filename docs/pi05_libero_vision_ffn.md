@@ -44,6 +44,6 @@ nvidia-smi -i 1 --query-compute-apps=pid,process_name,used_memory --format=csv
 
 LIBERO에서 동일한 task·초기 상태 인덱스와 시드 123을 두 케이스에 적용하고, rollout별 성공 여부를 짝지어 기록합니다. 6개 초기 상태로 먼저 비교한다면 총 12개 rollout입니다. 풀링 파일럿의 18개가 실제 60분으로 확인될 경우 초기 추정은 `12 × 60/18 ≈ 40분`이며, 실측 완료 시간과 두 모델의 추론 시간을 얻은 뒤 다시 산정합니다.
 
-## 연구 참고
+## 참고 기법
 
 [NViT](https://openaccess.thecvf.com/content/CVPR2023/html/Yang_Global_Vision_Transformer_Pruning_With_Hessian-Aware_Saliency_CVPR_2023_paper.html)는 Hessian 기반 중요도로 레이어마다 다른 폭을 배정합니다. [CORP](https://arxiv.org/abs/2602.05243)는 라벨 없는 캘리브레이션으로 제거된 채널의 기여를 근사해 남은 가중치에 반영합니다. 이번 비교는 학습·캘리브레이션 없는 가중치 점수로 기준을 만들고, 실제 LIBERO 관측으로 보정하는 방법은 후속 실험으로 분리합니다.

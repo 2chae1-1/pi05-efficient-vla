@@ -1,6 +1,6 @@
 # 상세 실험 기록과 검증 범위
 
-팀 스터디에서 담당한 경량화 기법과 관련 추론 환경의 실험을 기록했습니다. 저장소의 측정 요약과 실행·검증 코드, 저장소 외부 실험 브리프 `pi05_portfolio_brief.md`의 §5를 대조했습니다. 아래 VisionZip·Action Expert·후보 비교 수치는 **통합 이전 실험 보고서의 집계**입니다. 서버 원시 로그와 당시 체크포인트는 별도 재검증 전 상태입니다. [프로젝트 소개](../README.md) · [통합 코드의 CPU 검사와 재현 조건](#검증-범위와-재현-조건)
+VLA 경량화 팀 스터디에서 개인이 담당한 Quantization, Structured Pruning, Vision Token Compression의 구현과 실험을 기록했습니다. 저장소의 측정 요약과 실행·검증 코드, 저장소 외부 실험 브리프 `pi05_portfolio_brief.md`의 §5를 대조했습니다. 아래 VisionZip·Action Expert·후보 비교 수치는 **통합 이전 실험 보고서의 집계**입니다. 서버 원시 로그와 당시 체크포인트는 별도 재검증 전 상태입니다. [프로젝트 소개](../README.md) · [통합 코드의 CPU 검사와 재현 조건](#검증-범위와-재현-조건)
 
 ## 통합 이전 CPU–T400 측정
 
@@ -81,7 +81,7 @@ p10에서 Max의 지연 중앙값은 Avg보다 **11.5%** 짧았고, 폐루프 30
 
 | 경로 | 확인한 내용과 남은 검증 |
 | --- | --- |
-| 통합 추론 | [카메라 선택](../src/openpi/models_pytorch/pi0_pytorch_test.py), [전체 시점 Pooling](../src/openpi/models_pytorch/pi0_all_camera_pooling_test.py), [Prefix·KV Cache](../src/openpi/models_pytorch/pi0_vision_pooling_cache_test.py) 회귀 검사가 있습니다. [카메라 가이드](pytorch_inactive_images.md#cpu-verification)에는 해당 시점의 CPU fixture에서 신규 18개 및 기존 4개 사례가 통과한 기록이 있습니다. 이번 문서 작업에서는 통합 리비전에서 회귀 검사나 과거 서버 실험을 다시 실행하지 않았습니다. |
+| 통합 추론 | [카메라 선택](../src/openpi/models_pytorch/pi0_pytorch_test.py), [전체 시점 Pooling](../src/openpi/models_pytorch/pi0_all_camera_pooling_test.py), [Prefix·KV Cache](../src/openpi/models_pytorch/pi0_vision_pooling_cache_test.py) 회귀 검사가 있습니다. [카메라 가이드](pytorch_inactive_images.md#cpu-검증)에는 해당 시점의 CPU fixture에서 신규 18개 및 기존 4개 사례가 통과한 기록이 있습니다. 이번 문서 작업에서는 통합 리비전에서 회귀 검사나 과거 서버 실험을 다시 실행하지 않았습니다. |
 | FFN 프루닝 | [CPU fixture 보고](../pruning/verification/cpu_tests.json)에 소형 모델 저장·복원 등을 포함한 31개 검사 통과 기록이 있습니다. [사전 점검 보고](../pruning/verification/report.json)의 공식 체크포인트 검사는 미검증 상태입니다. 과거 모델 측정과 현재 CPU fixture 검증은 비교 대상과 환경이 다릅니다. |
 | CPU FFN INT8 | Gemma FFN 한 층의 Linear를 동적 INT8로 바꿔 FP32 기준 출력과 비교하는 실험입니다. 소형 FFN에서 시작해 공식 가중치를 읽은 FFN, LIBERO 관측에서 수집한 첫 FFN 입력으로 비교하도록 구성했습니다. 전체 정책의 행동·성공률·추론 속도는 이 실험의 검증 범위 밖입니다. [CPU FFN INT8 실험](../experiments/cpu_ffn_int8/) |
 | W8A8 | 공개 π0.5 W8A8 체크포인트는 **180개 Linear**, 로컬 내보내기 후보는 **252개 Linear**를 대상으로 합니다. 공개 모델 카드·manifest·정규화 통계·텐서 헤더의 출처를 기록하고 CPU 로더와 BitBLAS 실행·진단 경로를 통합했습니다. [W8A8 실행 기록과 기술적 한계](#w8a8-실행-기록과-기술적-한계) · [W8A8 가이드](../quantization/w8a8/README.md) · [공개 체크포인트 메타데이터](../quantization/w8a8/PUBLIC_CHECKPOINT.md) |
@@ -96,11 +96,11 @@ p10에서 Max의 지연 중앙값은 Avg보다 **11.5%** 짧았고, 폐루프 30
 
 | 지표 | 측정값 |
 | --- | ---: |
-| Mean Latency | 589.96 ms |
-| P50 Latency | 640.82 ms |
-| P95 Latency | 662.52 ms |
-| PyTorch Peak Allocated | 5.195 GiB |
-| PyTorch Reserved | 5.334 GiB |
+| 평균 지연 | 589.96 ms |
+| P50 지연 | 640.82 ms |
+| P95 지연 | 662.52 ms |
+| PyTorch 피크 할당 메모리 | 5.195 GiB |
+| PyTorch 예약 메모리 | 5.334 GiB |
 
 메모리 수치는 PyTorch 할당기 기준입니다. NVML 측정 실패로 BitBLAS·TVM의 외부 할당을 포함한 전체 GPU VRAM 사용량은 확인하지 못했습니다. 합성 입력 실행의 검증 범위는 GPU 추론과 INT8 호출이며, W8A8의 LIBERO 폐루프 성공률은 미확인입니다. [벤치마크 및 메모리 계측](../scripts/benchmark_pi05_fp_w8a8.py)
 

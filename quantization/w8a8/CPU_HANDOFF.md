@@ -1,8 +1,8 @@
 # W8A8 CPU 변환 코드 전달
 
-> 2026-11-01: 현재 우선 경로는 공개 180계층 checkpoint 재사용이다.
-> [PUBLIC_CHECKPOINT.md](PUBLIC_CHECKPOINT.md)의 다운로드 → 로딩 → INT8 → infer 절차를 따른다.
-> 아래 252개 FP exporter와 기록은 보존하며 공개 W8A8 checkpoint를 재양자화하지 않는다.
+> 2026-11-01 인계에서 우선 경로로 정한 것은 공개 180계층 체크포인트 재사용이다.
+> [공개 체크포인트 실행 가이드](PUBLIC_CHECKPOINT.md)의 다운로드, 로딩, INT8 커널 확인, 추론 절차를 따른다.
+> 아래는 로컬 FP 모델의 252개 후보 계층을 변환하는 별도 CPU 내보내기 경로다. 공개 W8A8 체크포인트를 재양자화하지 않는다.
 
 ## 기준 코드와 환경
 - 기준 커밋: 3c85dfde7f03cd15172745c4c8c71c70f503f3f1
@@ -35,8 +35,11 @@ bias와 대상 이외의 텐서는 유지하며 입력 dict는 변경하지 않�
 - 기존 test_validation.py와 새 test_export_cpu.py의 통합 실행 통과
 
 ## 재실행
-저장소 루트에서:
+저장소 루트에서 다음 명령을 실행합니다.
+
+```powershell
 python -B -m unittest discover -s quantization/w8a8 -p "test*.py" -v
+```
 
 ## 완료하지 않은 내용
 - 실제 pi0.5 가중치 변환 및 전체 체크포인트 생성

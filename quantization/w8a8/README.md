@@ -1,22 +1,26 @@
 # π0.5 LIBERO W8A8 실행 준비
 
 ## 목적
-공식 OpenPI를 기반으로 공개 W8A8 모델의 실행 경로를 준비한다.
-필요한 외부 코드와 의존성만 검토하여 가져온다.
+VLA 경량화 팀 스터디의 Quantization 담당 범위에서 공식 OpenPI를 기반으로 공개 W8A8 모델의
+실행 경로를 구성했다. 필요한 외부 코드와 의존성을 검토해 적용했다.
 
-## 현재 상태
+## 초기 이식 및 평가 절차의 확인 범위
 - **실제 LIBERO 성공률 평가 절차**: [LIBERO 실행 문서](../../examples/libero/README.md#공개-w8a8-모델로-libero-평가)를 따른다.
   기존 `scripts/serve_policy.py`의 `policy:w8a8`가 전용 로더를 재사용하며,
   `examples/libero/main.py`의 관측 전송·행동 실행·성공률 계산은 그대로 사용한다.
-  Windows 정적·CPU 검증만 수행했으며 실제 CUDA·LIBERO 평가는 실행하지 않았다.
-- **공개 180계층 checkpoint 재사용을 우선한다.** 확인한 형식, 252개 후보와의 차이,
-  다운로드 → 전체 로딩 → INT8 probe → policy.infer 명령 및 통과 기준은
-  [PUBLIC_CHECKPOINT.md](PUBLIC_CHECKPOINT.md)를 따른다. 실제 GPU 실행은 미검증이다.
+  절차 작성 단계에서는 Windows 정적·CPU 검증을 수행했으며 실제 CUDA·LIBERO 평가는 실행하지 않았다.
+- **공개 180계층 체크포인트 재사용을 우선한다.** 확인한 형식, 252개 후보와의 차이,
+  다운로드, 전체 로딩, INT8 시험 연산, `policy.infer` 명령 및 통과 기준은
+  [공개 체크포인트 실행 가이드](PUBLIC_CHECKPOINT.md)에 정리했다.
 - 외부 W8A8 구현은 재현 검증 후보
 - 작업 브랜치: quantization/w8a8-setup
 - 양자화 코드 이식: 최소 구현 추가, 정적 검사 완료 (2026-10-31)
-- 모델 로딩·추론·LIBERO 평가: 실행 검증 전
+- 초기 이식 당시 모델 로딩·추론·LIBERO 평가: 실행 검증 전
 - Jetson Orin 호환성·속도·정확도: 실행 검증 전
+
+후속 RTX A6000 실행에서 합성 입력 추론 중 180개 INT8 계층의 BitBLAS 커널 호출을 확인했다.
+FP 대비 추론 가속과 VRAM 절감 효과는 입증되지 않았으며, W8A8의 LIBERO 폐루프 성공률은 미확인이다.
+[후속 GPU 실행 기록과 기술적 한계](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
 
 ## 작업 환경
 - Windows PC: 코드 편집 및 GitHub 업로드
@@ -167,9 +171,9 @@ Git commit/push는 수행하지 않았다. 기존 공식 추적 파일도 변경
 CPU 회귀 13개와 정적 검사가 통과했다. 전체 suite의 파일 저장 테스트는 로컬
 safetensors 부재로 실행하지 못했다. 상세 결과는 [PUBLIC_CHECKPOINT.md](PUBLIC_CHECKPOINT.md)에 있다.
 
-공개 체크포인트의 전체 tensor 값과 실제 모델 로딩 호환성, BitBLAS API/packing,
+초기 이식 당시 공개 체크포인트의 전체 텐서 값과 실제 모델 로딩 호환성, BitBLAS API와 가중치 패킹,
 모든 실제 입력 shape의 커널 실행, compile 호환성, 추론 정확도·속도·메모리,
-Orin 호환성은 모두 **실행 검증 전**이다. GPU 서버에서 실패 메시지를 확인하고
+Orin 호환성은 모두 **실행 검증 전**이었다. GPU 서버에서 실패 메시지를 확인하고
 형식을 확정한 다음 동일 조건의 FP 원본과 LIBERO 정확도·동기화된 latency를 비교한다.
 
 외부 원본과 로컬 수정의 상세 출처는 [NOTICE.md](NOTICE.md)를 참고한다.

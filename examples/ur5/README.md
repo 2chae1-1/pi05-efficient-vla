@@ -1,8 +1,8 @@
 # UR5 Example
 
-> This project corrected the OpenPI fine-tuning and normalization guide paths.
+> 수정 고지. 공식 OpenPI 미세 조정 가이드와 정규화 통계 문서의 경로 안내를 갱신했습니다.
 
-Below we provide an outline of how to implement the key components mentioned in the [OpenPI fine-tuning guide](../../README_UPSTREAM.md#fine-tuning-base-models-on-your-own-data) for finetuning on UR5 datasets.
+Below we provide an outline of how to implement the key components mentioned in the [OpenPI 미세 조정 가이드](../../README_UPSTREAM.md#fine-tuning-base-models-on-your-own-data) for finetuning on UR5 datasets.
 
 First, we will define the `UR5Inputs` and `UR5Outputs` classes, which map the UR5 environment to the model and vice versa. Check the corresponding files in `src/openpi/policies/libero_policy.py` for comments explaining each line.
 

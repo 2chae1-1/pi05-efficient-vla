@@ -1,8 +1,9 @@
 # 공개 π0.5 LIBERO W8A8 재사용 인계 (2026-11-01)
 
 작업 저장소: `C:\Users\laure\projects\openpi0.5`, 브랜치 `quantization/w8a8-setup`.
-공개 checkpoint를 우선 사용한다. 기존 252개 후보 JSON, CPU quantizer/exporter는 보존하며
-공개 W8A8 checkpoint를 exporter에 넣거나 다시 양자화하지 않는다.
+공개 체크포인트를 우선 사용한다. 기존 252개 후보 JSON과 CPU 양자화·내보내기 도구는 별도의 로컬 FP
+변환 경로에 사용한다. 공개 W8A8 체크포인트를 내보내기 도구에 넣거나 다시 양자화하지 않는다.
+이 문서는 2026-11-01 당시의 확인 범위와 실행 절차를 기록한다. [후속 GPU 실행 기록과 FP 비교의 한계](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
 
 ## 확인한 출처와 범위
 
@@ -31,12 +32,12 @@
 
 ## 180개와 252개의 차이 및 호환성 판단
 
-| 대상 | 공개 checkpoint | 기존 exporter 후보 |
+| 대상 | 공개 체크포인트 | 기존 내보내기 후보 |
 | --- | ---: | ---: |
-| PaliGemma language model attention 18 × 4 | 72 | 72 |
-| PaliGemma language model MLP 18 × 3 | 54 | 54 |
+| PaliGemma 언어 모델의 Attention 18 × 4 | 72 | 72 |
+| PaliGemma 언어 모델의 MLP 18 × 3 | 54 | 54 |
 | Gemma Expert MLP 18 × 3 | 54 | 54 |
-| Gemma Expert attention 18 × 4 | BF16 유지 | 72 |
+| Gemma Expert의 Attention 18 × 4 | BF16 유지 | 72 |
 | 양자화 합계 | 180 | 252 |
 
 공개 목록은 후보의 부분집합이며 정확히 Expert `self_attn.{q,k,v,o}_proj` 72개가 빠진다.
@@ -63,7 +64,7 @@ probe, strict state validation, alias/buffer helper 및 공식 Policy/transform�
 이번 runtime 수정은 단계별 진단 로그뿐이다. 공식 모델·설정·추론·의존성 파일은 수정하지 않았다.
 `scripts/validate_w8a8_forward.py`는 실제 저장소에 존재하며 기존 검증 경로를 유지한다.
 
-## GPU 서버 실행 순서 (아래 전체 미실행)
+## GPU 서버 실행 순서 (인계 작성 당시 미실행)
 
 Linux 서버에서 해당 브랜치와 수정 파일을 준비한다. 서버의 기존 OpenPI 환경을 활성화하고
 Python ≥3.11, 프로젝트 PyTorch 2.7.1 / Transformers 4.53.2, 공식 transformers_replace,
@@ -214,7 +215,7 @@ Jetson Orin ARM64/SM87 호환성과 성능. 공개 모델 문서의 성능 수�
 forward 검증 스크립트의 미커밋 작업은 보존했다. 기존 BitBLAS 계층 구현과
 `targets_pi05_libero_candidate.json`은 이번에 수정하지 않았다.
 
-## FP 대 공개 W8A8 추론 벤치마크 (GPU 서버 전용, 실제 측정 미실행)
+## FP와 공개 W8A8 추론 비교 절차 (GPU 서버 전용, 인계 작성 당시 미측정)
 
 `scripts/benchmark_pi05_fp_w8a8.py`는 위의 헤더 → strict load → INT8 커널 →
 `policy.infer()` 검사가 끝난 뒤 실행한다. 준비된 모델을 비교하며 재양자화·재학습·Pruning을
