@@ -1,68 +1,21 @@
-# π0.5 LIBERO W8A8 실행 준비
+# π0.5 LIBERO W8A8
 
-## 목적
-VLA 경량화 팀 스터디의 Quantization 담당 범위에서 공식 OpenPI를 기반으로 공개 W8A8 모델의
-실행 경로를 구성했다. 필요한 외부 코드와 의존성을 검토해 적용했다.
+W8A8은 Linear의 가중치와 입력 활성값을 INT8로 표현합니다. 가중치는 출력 채널별 Scale을 저장하고, 활성값은 입력 텐서마다 Scale을 계산합니다. BitBLAS는 INT8 행렬을 곱해 INT32로 누적하고, 결과에 Scale을 적용해 실수 출력을 복원합니다. [OpenPI-DuQuant와 BitBLAS 출처](NOTICE.md)
 
-## 초기 이식 및 평가 절차의 확인 범위
-- **실제 LIBERO 성공률 평가 절차**: [LIBERO 실행 문서](../../examples/libero/README.md#공개-w8a8-모델로-libero-평가)를 따른다.
-  기존 `scripts/serve_policy.py`의 `policy:w8a8`가 전용 로더를 재사용하며,
-  `examples/libero/main.py`의 관측 전송·행동 실행·성공률 계산은 그대로 사용한다.
-  절차 작성 단계에서는 Windows 정적·CPU 검증을 수행했으며 실제 CUDA·LIBERO 평가는 실행하지 않았다.
-- **공개 180계층 체크포인트 재사용을 우선한다.** 확인한 형식, 252개 후보와의 차이,
-  다운로드, 전체 로딩, INT8 시험 연산, `policy.infer` 명령 및 통과 기준은
-  [공개 체크포인트 실행 가이드](PUBLIC_CHECKPOINT.md)에 정리했다.
-- 외부 W8A8 구현은 재현 검증 후보
-- 작업 브랜치: quantization/w8a8-setup
-- 양자화 코드 이식: 최소 구현 추가, 정적 검사 완료 (2026-10-31)
-- 초기 이식 당시 모델 로딩·추론·LIBERO 평가: 실행 검증 전
-- Jetson Orin 호환성·속도·정확도: 실행 검증 전
+RTX A6000의 합성 입력 추론에서 공개 체크포인트의 180개 INT8 Linear가 실제 BitBLAS 커널을 호출했습니다. 초기 비교에서는 FP보다 느렸고 GPU 메모리 절감과 LIBERO 성공률은 확인하지 못했습니다. [측정값과 비교 범위](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
 
-후속 RTX A6000 실행에서 합성 입력 추론 중 180개 INT8 계층의 BitBLAS 커널 호출을 확인했다.
-FP 대비 추론 가속과 VRAM 절감 효과는 입증되지 않았으며, W8A8의 LIBERO 폐루프 성공률은 미확인이다.
-[후속 GPU 실행 기록과 기술적 한계](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
+## 체크포인트와 실행 환경
 
-## 작업 환경
-- Windows PC: 코드 편집 및 GitHub 업로드
-- GPU 서버: 모델 다운로드, 실행 및 LIBERO 평가
-- Orin 보드: 파일·환경·모델·캐시는 ~/ssd 아래에 저장
+| 목적 | 사용할 문서 |
+| --- | --- |
+| 공개 180계층으로 추론 | [체크포인트 다운로드 및 진단 순서](PUBLIC_CHECKPOINT.md) |
+| 고정 입력으로 지연·메모리 측정 | [GPU 벤치마크 인계](../../GPU_HANDOFF.md) |
+| LIBERO 폐루프 평가 | [LIBERO W8A8 서버·클라이언트 가이드](../../examples/libero/README.md#공개-w8a8-모델로-libero-평가) |
+| 로컬 FP에서 W8A8 내보내기 | [CPU 변환 인계](CPU_HANDOFF.md)의 별도 252계층 후보 |
 
-## 참고 자료
-- 공식 코드: https://github.com/Physical-Intelligence/openpi
-- 양자화 구현: https://github.com/JingxuanZhang77/openpi_duquant
-- 모델: https://huggingface.co/fatdove/pi05-libero-w8a8
-- 실제 평가: [기존 LIBERO 평가기](../../examples/libero/main.py)
+Python ≥3.11, PyTorch 2.7.1, Transformers 4.53.2와 `transformers_replace`, `safetensors`, CUDA와 호환되는 BitBLAS/TVM이 필요합니다. BitBLAS는 `Matmul`·`MatmulConfig`, `transform_weight`, `backend="tir"` 및 INT8×INT8→INT32를 지원해야 합니다. 호환 빌드는 GPU 환경에서 확인합니다. 원본 체크포인트와 전체 state dict를 준비할 CPU RAM, raw/packed 가중치를 보관할 GPU 메모리, PaliGemma 토크나이저 캐시도 확보합니다. Jetson Orin에서 평가할 때는 파일·환경·모델·캐시를 `~/ssd` 아래에 준비합니다. Orin 호환성은 미확인입니다. [OpenPI PyTorch 설정](../../README_UPSTREAM.md#pytorch-support)
 
-## 검증 원칙
-- 큰 모델 가중치는 GitHub에 올리지 않는다.
-- 외부 코드의 출처와 라이선스 고지를 보존한다.
-- BitBLAS는 양자화 연산에 사용하는 기존 라이브러리다.
-- CUDA 연산 코드를 직접 개발하거나 팀원의 최적화 코드를 임의로 수정하지 않는다.
-- 출력이 나오는 것과 실제 INT8 가속이 작동하는 것을 구분한다.
-- 정확도와 속도는 같은 평가 조건에서 원본 모델과 비교한다.
-
-## 이번에 추가한 구현
-
-공식 코드 기준 커밋은 `215abfb217dbac7d5f1273282331b9b1866c0479`다.
-기존 공식 모델·추론·설정·평가 파일과 의존성 파일은 변경하지 않았다.
-
-- `src/openpi/models_pytorch/bitblas_w8a8_layers.py`: 외부 구현에서 W8A8 연산과
-  명시적 Linear 교체만 축소 이식했다. 동적 per-tensor A8, 출력 채널별 W8 scale,
-  INT8×INT8 → INT32 BitBLAS 연산 후 실수 출력 복원을 사용한다.
-- `src/openpi/policies/w8a8_policy.py`: 공식 `pi05_libero` 전용 로더다.
-  이미 준비된 로컬 체크포인트만 받는다. FP 체크포인트 자동 변환, Hub 다운로드,
-  재저장·업로드, W8FP16, DuQuant/ATM/SmoothQuant 기능은 포함하지 않는다.
-- `scripts/inspect_w8a8.py`: 계층 목록·텐서 헤더 확인과 선택적 GPU 초기화 진단.
-- `NOTICE.md`, `LICENSE.openpi_duquant`: 출처·정확한 커밋·수정 사항과 원본 Apache-2.0 라이선스.
-
-공식 `create_trained_policy`에는 연결하지 않았다. W8A8 체크포인트는 서버의
-`policy:w8a8 --policy.dir /path/to/checkpoint`로 선택하면 기존 `load_w8a8_policy()`를 사용한다.
-기존 FP용 `--env LIBERO`와 `policy:checkpoint` 실행도 유지한다.
-
-## 지원하는 입력 계약과 중단 조건
-
-이 계약은 외부 exporter/loader 소스와 공개 revision의 manifest·safetensors 헤더·통계
-JSON에서 확인했다. tensor payload 및 실제 모델/GPU 실행 검증은 남아 있다.
+로더는 로컬 체크포인트를 읽습니다. 프로젝트의 서버에서는 `policy:w8a8 --policy.dir /path/to/checkpoint`로 선택합니다. [서버 엔트리 포인트](../../scripts/serve_policy.py) · [전용 로더](../../src/openpi/policies/w8a8_policy.py) · [BitBLAS 계층](../../src/openpi/models_pytorch/bitblas_w8a8_layers.py)
 
 ```text
 CHECKPOINT_DIR/
@@ -71,42 +24,7 @@ CHECKPOINT_DIR/
   assets/physical-intelligence/libero/norm_stats.json
 ```
 
-`w8a8_config.json`에는 `quantization="w8a8_bitblas"`, `complete_model=true`,
-중복 없는 비어 있지 않은 `w8a8_layers` 목록이 있어야 한다. 계층명을 추정하거나
-정규식 기본값으로 대신하지 않는다. 목록의 모든 항목은 공식 모델의 실제 `nn.Linear`여야 한다.
-진단에 실제 이름·개수가 출력된다. 로컬 exporter의 후보는 두 transformer stack의
-252개 Linear이며 실제 모델 대조 전에는 확정된 대상이 아니다.
-
-각 대상은 raw INT8 `qweight` `[out_features, in_features]`, 양수·유한한 실수
-`weight_scale` `[out_features]`, 원본 계층에 bias가 있다면 `bias`가 필요하다.
-대상 이외의 **모든** 공식 persistent weight/buffer도 필요하다. 키 누락·추가,
-형상 불일치, 잘못된 dtype, 비유한 값은 GPU 초기화 전에 중단한다.
-실제 모델이 PaliGemma `lm_head.weight`와 embedding을 공유할 때만 생략된 한쪽 키를
-다른 쪽에서 복원한다. 둘 다 존재하면서 값이 다르면 거부한다. 그 외 alias 누락은 중단한다.
-공개 180계층 checkpoint의 헤더/manifest는 이 계약과 일치한다. Expert attention
-72개는 BF16으로 남기며 후보 252개를 강제로 적용하지 않는다.
-
-정규화 통계는 공식 config의 asset ID에서 읽는다. `state`, `actions` 및
-mean/std와 π0.5 quantile 정규화용 q01/q99가 필수다. 각 통계는 유한한 같은 길이의
-벡터여야 하며 std ≥ 0, q99 ≥ q01이어야 한다. 공식 LIBERO 입력 8차원·출력 7차원을
-포함하고 모델의 32차원 이내여야 한다. 32차원 padding 여부는 추정하지 않는다.
-누락 시 빈 dict나 config 외부 통계로 대체하지 않는다.
-
-체크포인트 raw weight와 BitBLAS packing 결과를 분리 보관한다.
-`.weight`는 공식 Gemma의 dtype/device 참조용 빈 텐서이며 실수 가중치 행렬이 아니다.
-임의로 `.weight`를 행렬 연산이나 재저장에 사용하는 외부 코드는 지원하지 않는다.
-실수 scale이 BF16으로 변환되지 않도록 공식 선택적 BF16 변환은 계층 교체 전에 수행한다.
-
-BitBLAS import·커널 생성·packing·INT8 시험 호출 실패는 원인을 연결한 오류로 중단한다.
-raw weight나 FP32 matmul로 대체하지 않는다. 각 계층의 초기화는 signed INT8 입력으로
-실제 커널을 호출하고 INT64 CPU 기준 연산과 모든 출력 채널을 비교·동기화한다.
-이 검사는 초기화 증거이며 모든 실제 token 길이의 실행, profiler의 INT8 명령 확인,
-정확도·속도 검증을 대신하지 않는다.
-
-## GPU 서버에서 사용할 진입점 (이번에는 실행하지 않음)
-
-서버의 기존 OpenPI 환경에서 `openpi` 소스가 import 가능해야 한다.
-경로는 서버에 이미 준비한 체크포인트로 바꾼다.
+## 헤더 검사와 GPU 실행
 
 ```bash
 # CPU에서 safetensors 헤더와 manifest의 대상 목록만 확인. 모델/GPU 초기화 없음.
@@ -117,9 +35,7 @@ python scripts/inspect_w8a8.py /path/to/checkpoint \
   --initialize --device cuda:0 --disable-compile-for-validation
 ```
 
-두 번째 명령은 GPU 연산·커널 컴파일을 수행한다. `--enable-tuning`은 별도 선택이며
-기본 off여도 BitBLAS 코드 생성·컴파일은 발생할 수 있다. 실제 펼친 행 수에 맞춰
-`--opt-m`을 검증해야 한다. 기본값은 외부 구현과 같은 `1 16 32 64`다.
+헤더 검사는 파일 구조를 확인합니다. `--initialize`는 실제 모델 로딩과 GPU 커널 생성·packing·정수 probe를 수행합니다. `--enable-tuning`은 기본값에서 꺼져 있고, `--opt-m`의 기본값은 `1 16 32 64`입니다. 실제 입력의 행 수를 지원하는지도 추론 단계에서 확인합니다.
 
 ```python
 from openpi.policies.w8a8_policy import load_w8a8_policy
@@ -133,72 +49,28 @@ print(w8a8_diagnostics(model))
 # print(w8a8_diagnostics(model))      # 실행 후 계층별 forward_calls 확인
 ```
 
-`disable_compile_for_validation` 기본값은 False다. True일 때만 **로컬 config 복사본**의
-`pytorch_compile_mode=None`을 지정한다. 공식 기본 `max-autotune`과 원본 설정 객체는
-유지한다. 환경변수 `OPENPI_DISABLE_TORCH_COMPILE`은 도입하지 않았다.
-compile 활성 경로와 BitBLAS의 조합은 미검증이다.
+`disable_compile_for_validation` 기본값은 `False`입니다. `True`는 로컬 설정 복사본의 `pytorch_compile_mode`를 `None`으로 바꿉니다. 기본 컴파일 모드는 `max-autotune`이며 BitBLAS와 함께 활성화한 조합은 미확인입니다. 진단은 계층별 커널 생성과 probe, 추론 호출 횟수를 구분합니다. 하드웨어 명령 profiler 검사는 별도입니다.
 
-진단은 계층 이름·차원·INT8 weight dtype·장치·operator 생성·packing·INT8 probe 성공과
-추론 호출 수를 구분한다. 헤더 검사만으로 필수 비양자화 가중치/통계/커널 검증이
-완료됐다고 표시하지 않는다. profiler 검증은 항상 별도 미완료로 표시한다.
+## 입력 형식과 오류 처리
 
-## 의존성과 서버 실행 전 준비
+- **Manifest.** `quantization="w8a8_bitblas"`, `complete_model=true` 및 중복 없는 `w8a8_layers` 목록이 필요합니다. 로더가 목록을 실제 `nn.Linear`와 대조합니다. 공개 180계층은 Expert Attention 72개를 BF16으로 유지합니다. [계층 구성과 메타데이터](PUBLIC_CHECKPOINT.md)
+- **가중치.** 양자화 계층마다 raw INT8 `qweight` `[out_features, in_features]`, 양수·유한 `weight_scale` `[out_features]`, 원본에 존재하는 `bias`가 필요합니다. 양자화 대상 외의 persistent weight와 buffer도 포함해야 합니다.
+- **정규화.** 공식 asset ID에서 `state`와 `actions`의 mean/std/q01/q99를 읽습니다. 각 통계는 길이가 맞는 유한 벡터이고, std ≥ 0, q99 ≥ q01이어야 합니다. LIBERO 입력 8차원·출력 7차원을 포함하고 모델의 32차원 이내여야 합니다.
+- **중단 조건.** 키·형상·dtype·수치나 정규화가 잘못되면 GPU 초기화 전에 중단합니다. 커널 생성, packing, probe에서 오류가 나면 원인과 함께 중단합니다. 오류 시 FP fallback은 없습니다.
 
-- 패키지는 이번 작업에서 설치하지 않았다. 프로젝트의 Python >= 3.11,
-  PyTorch 2.7.1, Transformers 4.53.2 및 공식 Transformers 교체 파일 적용이 필요하다.
-- 직접 사용하는 `safetensors`와 BitBLAS/TVM이 서버 환경에 있어야 한다.
-  BitBLAS는 `bitblas.ops.Matmul/MatmulConfig`, `transform_weight`, `backend="tir"`,
-  INT8/INT32 조합을 제공해야 한다. **실제 호환 버전·빌드 커밋은 미확정**이므로
-  임의 버전을 의존성 파일/lock에 추가하지 않았다. 재현 환경에서 먼저 고정해야 한다.
-- 공식 transform factory는 PaliGemma tokenizer를 기존 download helper로 준비한다.
-  서버 실행 전에 tokenizer 캐시를 준비한다. 이 전용 로더는 체크포인트를 자동 다운로드하지 않는다.
-- 체크포인트 revision·hash·정확한 config와 tensor key 목록, raw/packed 여부,
-  scale 형식, 공유 가중치 alias, 실제 대상 계층 개수, 통계 길이·출처를 확인한다.
-- 충분한 CPU/GPU 메모리가 필요하다. 현재는 공식 모델 초기 생성과 전체 state dict를
-  CPU에 만들며 raw/packed INT8 weight를 둘 다 보관한다. peak RAM/VRAM은 미측정이다.
-- 장치별 CUDA/driver/PyTorch/BitBLAS/TVM 환경과 target 감지를 기록한다.
-  A40 결과로 Orin의 ARM64/SM87 호환성·속도를 판단하지 않는다.
+<details>
+<summary>가중치 로딩과 커널 probe 세부 동작</summary>
 
-## 초기 이식 검증 기록 (공개 metadata 확인 전)
+PaliGemma의 `lm_head.weight`와 embedding이 실제로 tied인 경우에만 생략된 한쪽 키를 복원합니다. 둘 다 존재하면서 값이 다르거나 다른 공유 가중치 키가 누락되면 거부합니다. 헤더의 Scale dtype은 F16, BF16, F32, F64를 허용하며, 로딩 대상 dtype으로 바꾼 뒤 overflow·underflow를 포함해 양수·유한 조건을 다시 확인합니다.
 
-새 Python 파일의 AST/바이트코드 컴파일 및 정적 소스 검사를 수행했다.
-Python 3.12에서 Python 3.11 문법 기준 AST 검사와 메모리 내 컴파일을 수행했다.
-Ruff가 로컬에 없어 Ruff lint/format은 수행하지 않았고 패키지를 설치하지 않았다.
-모델 다운로드, 모델 생성, GPU 커널 초기화·추론·LIBERO 평가, 패키지 설치,
-Git commit/push는 수행하지 않았다. 기존 공식 추적 파일도 변경하지 않았다.
+공식 BF16 선택 변환 후 Linear를 교체해 실수 Scale의 정밀도를 유지합니다. raw와 packed 가중치는 분리하며, `.weight`는 Gemma가 dtype과 device를 참조하는 빈 텐서입니다. 계층별 초기화는 signed INT8 입력으로 커널을 호출하고, 모든 출력 채널을 CPU INT64 기준 연산과 동기화해 비교합니다. 이 probe의 범위는 초기화 입력입니다.
 
-2026-11-01 후속 점검에서는 공개 manifest·모델 문서·norm JSON·tensor 헤더만 읽었고,
-CPU 회귀 13개와 정적 검사가 통과했다. 전체 suite의 파일 저장 테스트는 로컬
-safetensors 부재로 실행하지 못했다. 상세 결과는 [PUBLIC_CHECKPOINT.md](PUBLIC_CHECKPOINT.md)에 있다.
+</details>
 
-초기 이식 당시 공개 체크포인트의 전체 텐서 값과 실제 모델 로딩 호환성, BitBLAS API와 가중치 패킹,
-모든 실제 입력 shape의 커널 실행, compile 호환성, 추론 정확도·속도·메모리,
-Orin 호환성은 모두 **실행 검증 전**이었다. GPU 서버에서 실패 메시지를 확인하고
-형식을 확정한 다음 동일 조건의 FP 원본과 LIBERO 정확도·동기화된 latency를 비교한다.
+## CPU 회귀 테스트
 
-외부 원본과 로컬 수정의 상세 출처는 [NOTICE.md](NOTICE.md)를 참고한다.
-
-## 실제 체크포인트 검증 인계
-
-공개 checkpoint 우선 실행은 [PUBLIC_CHECKPOINT.md](PUBLIC_CHECKPOINT.md)를 따른다.
-아래 FP export 절차는 보존한 별도 경로이며 공개 W8A8 checkpoint에는 적용하지 않는다.
-
-로컬 FP 체크포인트 → 구조 대조 → CPU 양자화/저장/파일 재로딩 → GPU 전용 로더와
-실제 `policy.infer()` 실행 명령은 [CPU_HANDOFF.md](CPU_HANDOFF.md)의 후속 절차를 따른다.
-`scripts/validate_w8a8_forward.py`는 compile을 끈 스모크 테스트이며 정확도·속도 평가가 아니다.
-
-## CPU 검증 회귀 테스트
-
-`weight_scale`은 로딩 대상 dtype으로 변환한 후에도 모든 값이 유한하고 0보다 커야 한다.
-변환에 의한 overflow/underflow도 거부한다. 헤더 진단에서 지원하는 scale dtype은
-`F16`, `BF16`, `F32`, `F64`이며, 실제 값 검증은 전체 로더에서 수행한다.
-검증된 PaliGemma lm_head/embedding 쌍 이외의 공유 가중치 alias 누락은 중단한다.
-
-저장소 루트에서 다음과 같이 실행한다. `unittest`와 기존 CPU PyTorch만 사용한다.
+저장소 루트에서 실행합니다. 헤더 검사는 테스트용 reader를 사용합니다. 실제 파일 재로딩 테스트와 초기 기록은 [공개 체크포인트 가이드](PUBLIC_CHECKPOINT.md#로컬-검증과-남은-검증)에 있습니다.
 
 ```bash
 python -B -m unittest discover -s quantization/w8a8 -p test_validation.py -v
 ```
-
-헤더 테스트는 `safetensors` reader를 대체하여 실제 CLI의 헤더 검증 분기를 실행한다.
-실제 safetensors 파일 읽기, 전체 모델 로딩 또는 GPU 실행 검증을 대신하지 않는다.

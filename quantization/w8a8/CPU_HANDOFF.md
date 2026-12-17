@@ -1,79 +1,16 @@
-# W8A8 CPU 변환 코드 전달
+# 로컬 FP 체크포인트의 W8A8 CPU 변환
 
-> 2026-11-01 인계에서 우선 경로로 정한 것은 공개 180계층 체크포인트 재사용이다.
-> [공개 체크포인트 실행 가이드](PUBLIC_CHECKPOINT.md)의 다운로드, 로딩, INT8 커널 확인, 추론 절차를 따른다.
-> 아래는 로컬 FP 모델의 252개 후보 계층을 변환하는 별도 CPU 내보내기 경로다. 공개 W8A8 체크포인트를 재양자화하지 않는다.
+로컬 `pi05_libero` FP 모델을 252계층 후보로 양자화하는 경로입니다. 공개 모델을 바로 실행하려면 [공개 180계층 체크포인트 가이드](PUBLIC_CHECKPOINT.md)를 사용합니다.
 
-## 기준 코드와 환경
-- 기준 커밋: 3c85dfde7f03cd15172745c4c8c71c70f503f3f1
-- Python: 3.13.18
-- PyTorch: 2.11.0+cpu
-- NumPy: 2.1.3
-- safetensors: 0.8.0
+`quantize_linear_weights(state, layer_names)`는 명시한 CPU Linear의 `.weight`를 raw INT8 `.qweight`와 FP32 `.weight_scale`로 바꾼 새 state_dict를 반환합니다. 원본과 대상 외 텐서, bias는 유지합니다. `export_cpu.py`는 이 변환에 모델 구조 검사, 정규화 자산 복사와 파일 저장·재로딩을 연결합니다.
 
-## 추가한 파일
-- quantize_cpu.py: 명시한 Linear 가중치를 CPU에서 INT8로 변환하는 함수
-- test_export_cpu.py: 실제 safetensors 저장과 기존 W8A8 계층 로딩 연결 테스트
-
-## 사용 범위
-quantize_linear_weights(state, layer_names)에 CPU state_dict와
-명시적인 대상 레이어 이름 목록을 전달합니다.
-대상의 .weight를 .qweight 및 FP32 .weight_scale로 바꾼 새 dict를 반환합니다.
-bias와 대상 이외의 텐서는 유지하며 입력 dict는 변경하지 않습니다.
-
-이 함수는 모델 구조에서 레이어를 자동 선택하지 않습니다.
-이 함수 자체는 전체 체크포인트 내보내기, 정규화 통계 복사, 모델 구조 검증을 포함하지
-않습니다. 별도 `export_cpu.py`가 이 절차를 연결합니다(아래 후속 절차 참고).
-
-## 확인한 내용
-- 작은 모델에서 INT8 변환·파일 저장·재로딩
-- FP32, FP16, BF16 원본에서 기존 W8A8 계층으로 엄격한 로딩
-- 양자화 대상 이외의 가중치 및 bias 보존
-- 0인 가중치와 bias 없는 레이어 처리
-- 빈 목록·중복·없는 레이어·잘못된 크기·정수 원본·NaN·무한대·중복 양자화 거부
-  (이 항목들은 Colab에서 별도 소형 검사로 확인)
-- 기존 test_validation.py와 새 test_export_cpu.py의 통합 실행 통과
-
-## 재실행
-저장소 루트에서 다음 명령을 실행합니다.
-
-```powershell
-python -B -m unittest discover -s quantization/w8a8 -p "test*.py" -v
-```
-
-## 완료하지 않은 내용
-- 실제 pi0.5 가중치 변환 및 전체 체크포인트 생성
-- 실제 양자화 대상 레이어 이름·개수 확정
-- 전체 pi0.5 전용 로더 실행과 정규화 통계 확인
-- 실제 BitBLAS 계층 실행, LIBERO 정확도, 속도, 메모리, Jetson 검증
-
-## 팀원에게 전달할 주의점
-이 결과는 작은 CPU 모델의 변환·저장·로딩 검증입니다.
-실제 pi0.5의 용량 감소율·정확도·속도 결과로 해석하지 않습니다.
-전체 모델 적용 전 대상 레이어와 원본 체크포인트를 정해야 합니다.
-
-## 후속: GPU 서버에서 실제 pi05_libero 검증
-
-아래 코드는 실행 준비 단계입니다. Windows에서는 실제 모델 생성, 체크포인트 다운로드/
-로딩, exporter, 커널 초기화, 추론을 실행하지 않았습니다. 위 CPU 소형 테스트 결과와
-아래 실제 체크포인트 검증 상태를 구분합니다. 현재 실제 체크포인트 검증은 모두 미실행입니다.
+## 전체 체크포인트 변환
 
 ### 입력과 환경
 
-- 저장소 루트에서 서버의 기존 OpenPI 가상환경을 활성화합니다. Python >=3.11,
-  저장소에 지정된 PyTorch 2.7.1 / Transformers 4.53.2와 공식 `transformers_replace`
-  적용, safetensors, CUDA 및 BitBLAS/TVM이 필요합니다.
-- BitBLAS의 호환 버전은 아직 확정하지 않았습니다. README의 API 계약을 확인하고
-  실제 사용한 버전/빌드 커밋, GPU/driver, 저장소 커밋(`git rev-parse HEAD`)을 기록합니다.
-- PaliGemma tokenizer 캐시도 미리 준비합니다. checkpoint 로더는 로컬 파일만 받지만,
-  공식 policy transform 생성은 tokenizer를 download helper로 준비할 수 있습니다.
-- 충분한 호스트 RAM과 VRAM, 출력 디스크 공간이 필요합니다. export는 CPU 연산이지만
-  전체 FP/INT8 checkpoint를 다룹니다. 실제 peak 메모리는 미측정입니다.
-- 입력은 `pi05_libero`의 **FP PyTorch** `model.safetensors`와
-  `assets/physical-intelligence/libero/norm_stats.json`이 들어 있는 디렉터리입니다.
-  JAX `params/`만 있는 디렉터리나 이미 W8A8인 가중치는 exporter 입력이 아닙니다.
-  JAX 원본은 저장소의 `examples/convert_jax_model_to_pytorch.py`로 별도 변환해야 합니다.
-  해당 변환과 자산 배치도 여기서는 실행 검증하지 않았습니다.
+- [W8A8 환경](README.md#체크포인트와-실행-환경)을 준비합니다. 사용한 BitBLAS/TVM 빌드, GPU·드라이버와 저장소 커밋(`git rev-parse HEAD`)을 기록합니다.
+- 입력에는 FP PyTorch `model.safetensors`와 `assets/physical-intelligence/libero/norm_stats.json`이 필요합니다. JAX `params/`만 있으면 [공식 변환기](../../examples/convert_jax_model_to_pytorch.py)로 먼저 변환합니다.
+- CPU 변환도 전체 가중치와 재로딩 데이터를 다룹니다. RAM과 디스크를 준비합니다. GPU 확인 단계에는 CUDA, BitBLAS, VRAM과 토크나이저 캐시가 필요합니다. 전체 모델 변환의 피크 메모리는 미측정입니다.
 
 ### 서버 실행 명령
 
@@ -103,23 +40,16 @@ python scripts/validate_w8a8_forward.py "$OUT" \
   --device cuda:0 --report /srv/checkpoints/pi05_libero_w8a8_smoke.json
 ```
 
-각 명령은 이전 명령 성공 후 실행합니다. exporter는 252개 레시피와 후보 JSON의 일치를
-검사한 뒤 실제 모델에서 모든 이름이 `nn.Linear`인지 확인합니다. 실제 차원은 성공한
-출력의 `w8a8_config.json`의 `validated_target_shapes`에 남습니다. 개수나 이름이 다르면
-그 자리에서 중단하며 이름을 자동 추정하거나 무시하지 않습니다. 후보 원본 JSON의
-`candidate_not_model_validated` 상태는 실행 전 가정을 나타내므로 임의로 성공으로 바꾸지 않습니다.
+각 단계는 이전 명령이 성공한 뒤 실행합니다. Exporter는 252개 후보의 이름을 공식 meta 모델의 `nn.Linear`와 대조하고 실제 차원을 `validated_target_shapes`로 기록합니다. `candidate_not_model_validated`는 실행 전 후보의 상태입니다.
 
-exporter의 구조 검사는 meta 모델을 사용합니다. FP checkpoint 전체 tensor를 읽어
-구조와 대조하지만 FP 원본 모델에 materialize하여 추론한 검증은 아닙니다.
-정해진 non-persistent buffer만 제외하고, 실제 모델에서 PaliGemma lm_head/embedding이
-공유될 때만 생략된 한쪽을 다른 쪽에서 복원합니다. 둘 다 있는데 값이 다르거나 나머지
-키가 누락/추가되면 실패합니다. 출력 manifest의 검증 플래그는 실제로
-실행한 검사만 기록합니다. `full_model_load_executed=false`, `gpu_kernel_executed=false`는
-exporter 범위이며, 이후 GPU 실행 결과는 별도 smoke report에서 확인합니다.
+<details>
+<summary>체크포인트 검사와 저장 형식</summary>
 
-저장 파일은 raw INT8 weight와 FP32 scale입니다. packing은 GPU 로더에서 수행하며
-packed weight를 재저장하지 않습니다. 저장 중 실패한 `.partial-*` 디렉터리는 진단용으로
-남고, 기존 입력/출력을 덮어쓰지 않습니다. 출력이 완성되어도 GPU 검증 성공을 뜻하지 않습니다.
+Exporter가 FP 전체 텐서를 읽어 키·형상·유한값을 확인합니다. 정해진 non-persistent buffer만 제외하고, PaliGemma head/embedding이 실제로 tied인 경우에만 누락된 한쪽을 복원합니다. 두 값이 다르거나 다른 키가 누락·추가되면 중단합니다. `full_model_load_executed=false`, `gpu_kernel_executed=false`는 exporter 단계의 범위를 나타냅니다. 전체 모델 실행은 별도 GPU smoke report에서 확인합니다.
+
+저장 형식은 raw INT8과 FP32 Scale입니다. GPU 로더가 packing하며, 기존 입력·출력은 덮어쓰지 않습니다. 저장 도중 실패한 `.partial-*` 디렉터리는 진단용으로 남습니다.
+
+</details>
 
 ### 실제 관측 입력과 통과 기준
 
@@ -151,13 +81,17 @@ CUDA 커널 오류나 실제 token 길이의 shape 오류는 FP fallback으로 �
 `opt_m` 기본은 `1 16 32 64`이며 실제 펼친 행 수 지원은 서버에서 확인해야 합니다.
 필요하면 `--opt-m`에 검증할 값을 명시하고 동일 값을 사용해 재실행합니다.
 
-여전히 별도 검증이 필요한 항목: FP 원본과 수치/정확도 비교, LIBERO 성공률,
-profiler의 INT8 가속 증거, latency/peak RAM·VRAM, torch.compile, Jetson Orin 호환성.
-합성 입력 또는 실제 관측 한 건의 smoke 통과로 이 항목을 성공 처리하지 않습니다.
+이 변환 경로에서 실제 전체 체크포인트 실행과 LIBERO 성공률, FP 대비 정확도·지연·메모리, profiler, `torch.compile`과 Jetson은 별도 검증 항목입니다. [공개 모델의 후속 GPU 결과](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
 
-### 이번 Windows 점검 범위
+<details>
+<summary>기존 CPU·정적 점검 기록</summary>
 
-수정 Python 소스의 AST/메모리 내 컴파일과 `git diff --check`, 후보 JSON과 명시적
-252개 레시피의 일치만 정적으로 확인했습니다. 모델 라이브러리를 import하거나 실행하지
-않았습니다. 새 tied alias 회귀 테스트는 추가했으나 이번에는 실행하지 않았습니다.
-서버에서는 기존 CPU 회귀 테스트도 위 재실행 명령으로 먼저 실행할 수 있습니다.
+기준 커밋은 `3c85dfde7f03cd15172745c4c8c71c70f503f3f1`입니다. Python 3.13.18, PyTorch 2.11.0+cpu, NumPy 2.1.3, safetensors 0.8.0에서 소형 모델의 FP32·FP16·BF16 변환, safetensors 저장·재로딩, 원본 bias와 대상 외 가중치 보존을 확인했습니다. Colab 소형 검사에서는 0 가중치·bias 없는 계층과 빈 목록·중복·없는 계층·잘못된 크기·정수·NaN·무한대·중복 양자화를 검사했습니다. 관련 테스트는 `test_validation.py`와 `test_export_cpu.py`입니다.
+
+```powershell
+python -B -m unittest discover -s quantization/w8a8 -p "test*.py" -v
+```
+
+이후 Windows에서는 수정 소스의 AST·메모리 내 컴파일, `git diff --check`, 후보 JSON과 252개 레시피의 일치만 확인했습니다. 새 tied alias 회귀 테스트는 그 점검에서 실행하지 않았습니다.
+
+</details>

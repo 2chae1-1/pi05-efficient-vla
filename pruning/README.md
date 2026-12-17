@@ -1,8 +1,17 @@
 # `pi05_libero`의 Action Expert·언어 백본 FFN 구조적 프루닝
 
-이 실행기는 원본 dense PyTorch 체크포인트를 공식 OpenPI 로더로 읽고, 공식 BF16 선택 변환 후 선택한 대상의 FFN 중간 채널을 물리적으로 제거합니다. `--target expert`가 기본값이며 기존 Action Expert Baseline을 유지합니다. `--target language`는 Language Backbone만, `--target both`는 두 대상의 FFN을 제거합니다. 기존 `structured_ffn.py`의 대상 선택 및 **Magnitude Pruning을 재사용**하며 새로운 pruning 알고리즘은 추가하지 않습니다. 학습, gradient, calibration 데이터는 사용하지 않습니다. LIBERO 정확도를 보장하거나 SPAR/Wanda를 재현한 구현은 아닙니다. 공식 OpenPI 코드와 기존 W8A8 구현은 수정하지 않습니다.
+FFN의 중간 채널을 줄이면 모델의 입출력 폭을 유지하면서 가중치 수를 줄일 수 있습니다. 이 실행기는 원본 `pi05_libero`의 가중치를 Magnitude Pruning으로 점수화하고 선택한 채널을 물리적으로 제거합니다. 학습이나 캘리브레이션 데이터가 필요 없습니다.
 
-## 먼저 CPU 테스트
+| 대상 | 변경 범위 | 주요 결과 |
+| --- | --- | --- |
+| `language` | Gemma 언어 FFN | p10에서 전체 파라미터가 5.01% 감소했습니다. [CPU–T400 비교](../docs/research_evidence.md#통합-이전-cput400-측정) |
+| `expert` | Action Expert FFN | 마스킹으로 레이어별 민감도를 먼저 살폈습니다. 후속 구조적 프루닝에서 같은 예산의 비균일 배분이 균일 배분보다 더 많이 성공했습니다. [민감도·폐루프 비교](../docs/research_evidence.md#레이어-민감도와-action-expert-프루닝) |
+| `both` | 언어와 Action Expert FFN | 두 영역의 가중치를 한 번에 줄입니다. 아래 CLI를 사용합니다. |
+| `vision` | SigLIP FFN | 별도 두 Projection 슬라이싱을 사용합니다. [SigLIP 프루닝 및 실행](../docs/pi05_libero_vision_ffn.md) |
+
+민감도 실험의 **마스킹**은 채널을 0으로 두고 행동 오차를 비교합니다. **구조적 프루닝**은 채널에 해당하는 가중치 행과 열을 잘라 실제 텐서 폭을 줄입니다.
+
+## CPU 소형 모델 테스트
 
 저장소 루트에서 실행합니다. 아래 테스트는 PyTorch만 필요하며 실제 체크포인트를 사용하지 않습니다.
 
@@ -12,11 +21,11 @@ python -m unittest pruning.test_run_structured_ffn -v
 python -m unittest pruning.test_lm_head_audit -v
 ```
 
-첫 번째 테스트는 각 대상의 물리적 FFN 축소, 선택하지 않은 파라미터 보존과 manifest 기반 구조 복원을 검증합니다. 두 번째 테스트는 작은 BF16 모형과 모의 원본 로더로 `expert`·`language`·`both` 실행기, 대상별 파라미터 감소율, 메모리 계산, JSON 저장을 검증하고, 공개 `load_pruned_model()`을 통해 디스크 state_dict를 복원해 Action을 비교합니다. 사용할 수 없는 공식 모델 클래스와 설정만 작은 fixture로 대체합니다. 복원 실패와 출력 불일치가 성공으로 기록되지 않는지도 검사합니다. 세 번째 테스트는 `lm_head`의 dtype별 메모리, 공유 파라미터 및 호출 관측을 검사합니다. 이 CPU 테스트는 공식 체크포인트나 GPU 검증으로 간주하지 않습니다.
+소형 모델로 물리적 폭 축소, 선택하지 않은 가중치, manifest와 state_dict 복원, BF16 행동 일치 및 `lm_head` 계측을 확인합니다. 실패하거나 출력이 달라지면 복원 성공으로 기록하지 않는지도 검사합니다. [기존 CPU 검사 결과](../docs/research_evidence.md#검증-범위와-재현-조건)
 
 ## 원본 PyTorch 체크포인트 준비
 
-실제 실행에는 저장소의 Python 3.11 이상 환경과 [OpenPI PyTorch 설치 절차](../README_UPSTREAM.md#setup)가 필요합니다. 특히 저장소에서 지정한 `transformers==4.53.2` 및 `transformers_replace` 패치가 필요합니다. 실행기는 라이브러리나 환경을 자동 변경하지 않습니다.
+Python 3.11 이상, `transformers==4.53.2`와 `transformers_replace` 패치를 준비합니다. [OpenPI PyTorch 설치 절차](../README_UPSTREAM.md#pytorch-support)
 
 입력은 `model.safetensors`를 포함한 원본 dense `pi05_libero` 디렉터리입니다. 공개 `gs://openpi-assets/checkpoints/pi05_libero`에 JAX `params`만 있다면, 먼저 저장소의 공식 변환기를 사용합니다. 아래 명령의 `--checkpoint-dir`는 **JAX 체크포인트의 params 디렉터리**입니다.
 
@@ -24,7 +33,7 @@ python -m unittest pruning.test_lm_head_audit -v
 uv run examples/convert_jax_model_to_pytorch.py --checkpoint-dir /path/to/pi05_libero/params --config-name pi05_libero --output-path checkpoints/pi05_libero_pytorch --precision bfloat16
 ```
 
-`model.safetensors`가 없는 입력에 JAX 로더로 우회하지 않습니다. 로컬 디렉터리 외에 OpenPI `download.maybe_download`가 지원하는 URI도 받을 수 있습니다. URI는 실제 실행 시 다운로드하므로, 이미 변환된 로컬 파일 사용을 권장합니다. 파일이 실제로 공식 원본에서 변환되었는지는 사용자가 준비한 입력에 달려 있습니다.
+이미 변환한 로컬 디렉터리를 사용합니다. OpenPI `download.maybe_download`가 지원하는 URI도 지정할 수 있으며, 이 경우 실행 중 다운로드합니다. 실행기에는 PyTorch 가중치가 필요합니다.
 
 ## 10% 제거 실행
 
@@ -36,11 +45,9 @@ uv run python -m pruning.run_structured_ffn --checkpoint-dir checkpoints/pi05_li
 uv run python -m pruning.run_structured_ffn --checkpoint-dir checkpoints/pi05_libero_pytorch --output-dir checkpoints/pi05_libero_both_ffn10 --device cuda --target both
 ```
 
-실행 순서는 `get_config("pi05_libero")` → `config.model.load_pytorch(config, model.safetensors)` → `to_bfloat16_for_selected_params("bfloat16")` → 원본 출력 검사 → `prune_pi05_ffns(target=선택한_대상)` → 저장 → 압축 출력 검사 → `load_pruned_model()` 복원 → 복원 모델 출력 비교입니다. `src/openpi/policies/policy_config.py`와 같은 로딩 및 BF16 경로를 사용합니다. 모듈을 바꾸기 때문에 `pytorch_compile_mode`는 끕니다. BF16 안정성 처리를 위해 공식 코드가 유지하는 FP32 가중치는 그대로 유지합니다.
-
-기본값은 `--prune-fraction 0.10 --multiple-of 1`입니다. `gemma_300m`의 FFN 4096개 중 410개를 제거하여 3686개를 유지합니다. 실제 제거율은 약 **10.009765625%**이며 전체 모델 파라미터의 10%를 제거한다는 뜻은 아닙니다. `--multiple-of 64`를 사용하면 3712개를 유지하여 **9.375%**를 제거합니다. 각 레이어의 실제 제거율과 유지 인덱스를 저장합니다.
-
-각 MLP에서 `gate_proj`, `up_proj`의 동일한 출력 행과 `down_proj`의 동일한 입력 열을 함께 제거합니다. 기존 경로인 `paligemma_with_expert.gemma_expert.model.layers`와 `paligemma_with_expert.paligemma.language_model.layers`를 사용합니다. 비전, attention, embedding, `lm_head`, action 입출력 projection은 압축 대상에 포함하지 않습니다. `expert`에서는 언어 모델 전체를, `language`에서는 Action Expert 전체를 보존합니다. W8A8로 교체된 모듈에는 적용하지 마세요.
+- **채널 제거.** 각 MLP에서 `gate_proj`·`up_proj`의 같은 출력 행과 `down_proj`의 대응 입력 열을 함께 자릅니다. `expert`·`language`·`both`는 선택한 FFN 외에 Attention, Embedding, `lm_head`, Vision 및 Action 입출력 Projection을 유지합니다. W8A8 교체 모듈에는 적용하지 않습니다.
+- **정렬.** 기본값 `--prune-fraction 0.10 --multiple-of 1`에서 `gemma_300m`의 4,096채널은 3,686채널로 줄어듭니다(410개, 약 **10.009765625%** 제거). `--multiple-of 64`는 3,712채널을 남깁니다(**9.375%** 제거). 전체 모델 감소율의 분모는 원본 전체 파라미터입니다.
+- **실행 순서.** 공식 `pi05_libero`를 읽고 BF16 선택 변환 → 원본 출력 확인 → 채널 제거·저장 → 압축 출력 확인 → 복원 후 출력 비교 순서로 진행합니다. 모듈 교체 중 `pytorch_compile_mode`를 끄며, 공식 설정의 선택적 FP32 가중치를 유지합니다.
 
 ## 실행 옵션
 
@@ -48,7 +55,7 @@ uv run python -m pruning.run_structured_ffn --checkpoint-dir checkpoints/pi05_li
 | --- | --- | --- |
 | `--checkpoint-dir` | 필수 | 원본 dense `model.safetensors`가 있는 로컬 디렉터리 또는 지원 URI |
 | `--output-dir` | 필수 | 새 보고서·manifest·state_dict 디렉터리 |
-| `--target` | `expert` | `expert`, `language`, `both` 중 FFN 제거 대상 |
+| `--target` | `expert` | `expert`, `language`, `both`, `vision` 중 FFN 제거 대상 |
 | `--device` | `cuda` | `cuda`, `cuda:N`, `cpu`; CPU에서도 BF16 가중치를 유지 |
 | `--prune-fraction` | `0.10` | 선택한 대상마다 제거를 요청할 중간 채널 비율, `0 < 값 < 1` |
 | `--multiple-of` | `1` | 유지할 FFN 차원의 정렬 단위, 양의 정수 |
@@ -62,7 +69,7 @@ uv run python -m pruning.run_structured_ffn --checkpoint-dir checkpoints/pi05_li
 
 ## 대상별 예상 측정 항목
 
-`before`와 `after`에는 전체 모델(`model`), Action Expert FFN(`action_expert_ffn`), Language Backbone FFN(`language_ffn`)의 파라미터 수와 dtype별 가중치 바이트·MiB를 기록합니다. 두 대상의 레이어별 차원은 `expert_intermediate_sizes`와 `language_intermediate_sizes`로 기록합니다. `per_target.expert`와 `per_target.language`는 실제 선택한 대상만 포함하며 다음 항목을 각각 제공합니다.
+`before`와 `after`는 전체 모델과 각 FFN의 파라미터 수, dtype별 가중치 바이트·MiB를 담습니다. `expert_intermediate_sizes`와 `language_intermediate_sizes`는 레이어별 중간 폭입니다. `per_target.expert`와 `per_target.language`에는 선택한 대상의 지표가 기록됩니다.
 
 | 항목 | 의미 |
 | --- | --- |
@@ -72,9 +79,7 @@ uv run python -m pruning.run_structured_ffn --checkpoint-dir checkpoints/pi05_li
 | `model_parameter_reduction_pct` | **원본 전체 모델 파라미터 수**를 분모로 한 해당 대상의 기여율 |
 | `weight_bytes_removed`, `weight_mib_removed` | 해당 대상 FFN의 dtype을 반영한 가중치 감소량 |
 
-보고서 최상위 `parameters_removed`와 `model_parameter_reduction_pct`는 선택한 대상 전체의 실제 감소량과 감소율입니다. `both`에서도 각 대상의 기여율은 동일한 원본 전체 모델을 분모로 계산하므로 합산해 비교할 수 있습니다.
-
-`ten_percent_projection`은 모델을 제거하기 전에 **실제로 로드한 FFN의 차원**에서 `expert`·`language`·`both`의 10% 제거 예상치를 각각 계산합니다. 실행의 `--target`이나 `--prune-fraction`과 독립적이며, `--multiple-of` 정렬과 채널 반올림을 반영합니다. 각 예상치의 `parameters_removed`, `model_parameter_reduction_pct`를 비교하되, 이 필드는 실제로 세 모델을 실행한 결과가 아닙니다. 로딩이 실패하거나 preflight만 실행하면 실측치 대신 예상치를 채우지 않습니다.
+보고서 최상위의 감소량과 감소율은 선택한 모든 대상의 실제 합계입니다. `ten_percent_projection`은 로드한 FFN의 차원과 `--multiple-of`로 계산한 10% 제거 예상치입니다. 로딩에 실패하거나 사전 점검만 하면 이 필드는 비워 둡니다.
 
 아래 표는 로컬 공식 설정(`src/openpi/models/gemma.py`, `pi0_config.py`, `training/config.py`)에서 계산한 **설정 기반 예상치**입니다. 18개 레이어, bias 없는 세 FFN projection, `--prune-fraction 0.10 --multiple-of 1`을 기준으로 합니다. `P`는 `lm_head`를 포함한 원본 전체 모델의 중복 제거 파라미터 수이며, 실제 체크포인트를 로드해야 확인할 수 있습니다.
 
@@ -88,25 +93,28 @@ bias 없는 한 FFN에서 제거할 파라미터 수는 `3 × hidden_size × rem
 
 ## 출력 및 복원 비교
 
-출력 검사는 고정 noise와 synthetic 이미지·BOS 토큰을 사용한 `sample_actions` 호출입니다. 기본 배치 1에서 원시 모델 출력 `[1, 10, 32]`를 기대하지만, JSON에는 실제 실행으로 얻은 형태만 기록합니다. LIBERO 정책 후처리의 `[10, 7]` 출력이나 실제 환경 성공률을 측정하지 않습니다. 기본 denoising step은 10이며 `--num-steps`로 조절할 수 있습니다.
+고정 노이즈, 합성 이미지, BOS 토큰으로 `sample_actions`를 실행합니다. 기본 배치 1의 원시 모델 출력은 `[1, 10, 32]`입니다. 실제 LIBERO 정책 출력 `[10, 7]`과 성공률은 별도 평가 대상입니다.
 
-복원 검증에서는 저장 직전과 같은 압축 모델의 Action을 기준으로, **동일 observation·noise·denoising step·device**에서 복원 모델의 Action을 생성합니다. 두 출력의 형태, dtype, 유한값을 확인하고 `torch.testing.assert_close(rtol=1e-5, atol=1e-6)`로 비교합니다. `verification.restore_roundtrip`에 비교 상태, 허용오차와 최대 절대 차이를 기록하고 `outputs.restored`에 실제 출력 정보를 기록합니다. 원본과 압축 모델 사이에는 형태만 비교하므로, 복원 일치 검증이 pruning으로 인한 정확도 손실을 검증하는 것은 아닙니다.
+원본과 압축 모델의 출력은 형태를 비교합니다. 복원 검사는 압축 직후와 복원 후를 같은 관측·노이즈·Denoising 횟수·장치에서 실행해 형태, dtype, 유한값과 `torch.testing.assert_close(rtol=1e-5, atol=1e-6)`를 확인합니다. 결과와 최대 절대 차이는 `verification.restore_roundtrip`, 복원 출력 정보는 `outputs.restored`에 저장합니다.
 
-## Action Expert의 `lm_head`
+<details>
+<summary>Action Expert lm_head 사용 여부와 메모리 추정</summary>
 
-로컬 공식 코드의 `PI0Pytorch.sample_actions()`는 `denoise_step()`에서 `PaliGemmaWithExpertModel.forward()`를 호출합니다. suffix 경로는 `gemma_expert.model.forward()`로 hidden state를 구하고 `action_out_proj`로 Action을 생성합니다. `GemmaForCausalLM` wrapper의 `forward()`를 거치지 않으므로 이 경로에서는 `gemma_expert.lm_head`를 호출하지 않습니다. 근거는 `src/openpi/models_pytorch/pi0_pytorch.py`의 `sample_actions`/`denoise_step`, `src/openpi/models_pytorch/gemma_pytorch.py`의 suffix-only 분기 및 `transformers_replace/models/gemma/modeling_gemma.py`의 `GemmaForCausalLM.forward`입니다.
+행동 생성은 `denoise_step()`에서 Expert의 hidden state를 구해 `action_out_proj`로 넘깁니다. `lm_head`는 저장·복원 대상에 포함됩니다. [Denoising 경로](../src/openpi/models_pytorch/pi0_pytorch.py) · [Expert 순전파](../src/openpi/models_pytorch/gemma_pytorch.py)
 
 실행기는 원본·압축·복원 `sample_actions` 호출마다 임시 forward-pre-hook으로 head 호출 수를 관측하고, 각 `outputs.*.lm_head_usage`에 `called_on_observed_sample_actions` 또는 `not_called_on_observed_sample_actions`와 `forward_calls`를 기록합니다. 생략하거나 실패한 호출은 미검증으로 남깁니다. 이 관측은 실행한 synthetic 추론 경로에 한정됩니다. **`lm_head`는 제거하지 않고 저장·복원합니다.**
 
 실제 로드한 모델의 `before.action_expert_lm_head`와 `after.action_expert_lm_head`에 파라미터 수, dtype별 바이트와 MiB를 보고합니다. `shared_with_rest`와 `exclusive`는 모델의 다른 부분과 공유하는 파라미터를 구분합니다. head 메모리는 전체 모델 메모리에 이미 포함되므로 두 값을 더하지 않습니다. 공유 파라미터가 있으면 head의 전체 바이트가 제거 시 회수 가능한 메모리와 같지 않을 수 있습니다.
 
-실제 체크포인트를 로드하지 않은 이 환경에서 아래 값은 **공식 설정으로 계산한 추정값**입니다. `gemma_300m`의 hidden width 1024, vocabulary 257152, bias 없는 head를 기준으로 합니다. 보고서의 실측값을 대신 채우지 않습니다.
+아래 표는 `gemma_300m`의 hidden width 1024, vocabulary 257152, bias 없는 head에서 계산한 **추정값**입니다.
 
 | 항목 | 설정 기반 추정값 |
 | --- | --- |
 | `lm_head` 파라미터 수 | 263,323,648 |
 | BF16 가중치 메모리 | 526,647,296 bytes / 502.25 MiB |
 | FP32 가중치 메모리 | 1,053,294,592 bytes / 1004.5 MiB |
+
+</details>
 
 ## 산출물과 상태
 
@@ -120,9 +128,13 @@ bias 없는 한 FFN에서 제거할 파라미터 수는 `3 × hidden_size × rem
 
 가중치 메모리는 동일한 파라미터 객체의 중복을 제거한 `numel() * element_size()` 합계입니다. 서로 다른 Parameter 객체가 같은 storage를 공유하는 경우까지 중복 제거하지는 않습니다. BF16/FP32 혼합 dtype을 반영하며 activation, KV cache, CUDA allocator 메모리 및 최대 VRAM 사용량은 포함하지 않습니다. 직렬화 파일 크기는 별도로 기록합니다.
 
-`completed`(종료 코드 0)는 압축, 원본·압축 출력 형태 검사와 **저장한 모델의 복원 후 Action 일치 검증까지 통과**한 경우입니다. `partial` 또는 `unverified`(코드 2)는 일부 검사가 수행되지 않았거나 실행 조건이 부족한 경우입니다. 예를 들어 `--skip-forward`, 원본 forward 실패 또는 `--no-save-state-dict` 사용 시 복원 roundtrip은 미검증이며 `completed`가 될 수 없습니다. 복원 단계의 의존성 오류, 파일 부재, state_dict 로드 실패, 추론 실패, 출력 불일치는 `restore_roundtrip.status="failed"`, 전체 `failed`(코드 1)로 기록합니다. 저장에 성공했더라도 복원에 실패하면 성공으로 기록하지 않습니다.
+| 상태 | 종료 코드 | 의미 |
+| --- | ---: | --- |
+| `completed` | 0 | 압축과 출력 형태 검사, 복원 모델의 행동 일치까지 통과 |
+| `partial` / `unverified` | 2 | `--skip-forward`, `--no-save-state-dict` 또는 원본 추론 실패 등으로 일부 검사를 수행할 수 없음 |
+| `failed` | 1 | 파일·의존성 오류, state_dict 로딩 실패, 복원 추론 실패 또는 출력 불일치. 복원 실패는 `restore_roundtrip.status="failed"`로 기록 |
 
-최초 모델 로딩 전 의존성/체크포인트 부재로 실행할 수 없으면 전후 수치는 `null`, 출력 형태는 `null`, 가중치 산출물은 `not_saved`입니다. 실제 측정값 대신 추정값을 채우지 않습니다. CLI 인자 오류와 기존 출력 디렉터리 충돌은 실행 시작 전에 중단합니다.
+체크포인트나 의존성이 없으면 전후 수치와 출력 형태는 `null`, 가중치 산출물은 `not_saved`입니다. 잘못된 CLI 인자나 기존 출력 경로는 실행 전에 거부합니다.
 
 모델을 실행하지 않고 환경만 검사하려면 다음과 같이 실행합니다. 이 경우 다운로드하지 않으며 결과는 `unverified`입니다.
 
@@ -143,12 +155,13 @@ model = load_pruned_model("checkpoints/pi05_libero_language_ffn10", device="cuda
 # 준비된 observation/noise로 model.sample_actions(...) 호출
 ```
 
-새 `PI0Pytorch` 생성 → 공식 BF16 변환 → `prepare_pi05_pruned_shapes` → `torch.load(weights_only=True)` → `load_state_dict(strict=True)` 순서입니다. manifest의 각 레이어에 저장된 `part`에 따라 Expert 또는 Language FFN 구조를 복원하므로 별도의 `target` 인자를 전달하지 않습니다. 기존 tied weight의 파라미터 공유 관계를 보존하며, 복원 중 새 모델과 state_dict를 위한 RAM이 필요합니다. manifest는 제거된 채널의 가중치를 복구하는 파일이 아니라 **압축 구조를 다시 만드는 파일**입니다. 일반 `create_trained_policy`는 압축 구조를 알지 못하므로 이 state_dict를 원본 `model.safetensors` 대신 넣을 수 없습니다. 복원 함수는 모델만 반환하며 정책의 tokenizer, norm assets, 전후처리를 별도로 구성해야 합니다.
+`load_pruned_model()`은 manifest의 레이어별 `part`와 폭으로 `PI0Pytorch`를 재구성한 뒤 `torch.load(weights_only=True)`와 `load_state_dict(strict=True)`로 가중치를 읽습니다. BF16 변환과 기존 tied weight 관계를 유지합니다. manifest는 압축된 구조를 만드는 데 사용합니다. 정책으로 서빙하려면 원본 토크나이저, 정규화 자산, 전후처리를 연결합니다. `create_trained_policy`는 원본 `model.safetensors` 대신 이 state_dict를 읽을 수 없습니다.
 
-실행기는 위 복원 함수를 직접 호출해 roundtrip을 검증합니다. 다만 이 작업 환경에서는 실제 체크포인트의 복원 후 추론, GPU 실행·성능 및 LIBERO 정확도를 검증하지 않았습니다. CPU fixture 테스트의 성공과 실제 모델 검증을 구분하며, 수행하지 않은 검증은 미검증으로 남깁니다.
+실제 체크포인트로 실행할 때는 로딩·저장·복원에 필요한 RAM과 디스크, CUDA와 BF16을 지원하는 GPU 및 여유 VRAM을 준비합니다. `completed`와 `restore_roundtrip.status="passed"`를 확인하고, 지연·피크 VRAM·LIBERO 성공률은 같은 조건의 Dense와 비교합니다.
 
-실제 GPU 검증에는 Python 3.11 이상과 저장소 지정 PyTorch/Transformers 및 패치, CUDA와 BF16을 지원하는 GPU, 원본 dense `pi05_libero` PyTorch 체크포인트, 로딩·저장·복원용 RAM·VRAM·디스크가 필요합니다. 위 세 대상 명령을 각각 실행해 `completed`, 대상별 감소량, 출력 shape·dtype·유한값과 `restore_roundtrip.status="passed"`를 확인해야 합니다. 모델 크기 감소만으로 추론 지연시간이나 최대 VRAM 개선을 확인할 수 없으므로 성능은 별도 측정해야 합니다. 실제 성능 평가에는 LIBERO 환경·데이터·정책 assets를 준비해 원본과 각 압축 모델의 성공률을 비교해야 합니다. 이 작업의 CPU 테스트는 이러한 GPU·정확도 검증을 대신하지 않습니다.
+<details>
+<summary>기존 사전 점검과 CPU 기록</summary>
 
-## 이 환경의 검증 기록
+[`verification/report.json`](verification/report.json)은 Python 3.10 CPU 환경의 `--preflight-only` 기록입니다. 해당 환경에는 OpenPI 의존성과 로컬 체크포인트가 없었습니다. [`verification/cpu_tests.json`](verification/cpu_tests.json)은 소형 모델의 검사 환경과 결과를 기록합니다. `cpu_proof_result.json`은 25% 제거의 toy·분석 예제입니다.
 
-`verification/report.json`은 `--preflight-only` 실행 기록이며 Python 3.10, CPU 전용 PyTorch, OpenPI 의존성 및 로컬 체크포인트 부재를 기록합니다. 이 기록의 미검증 상태를 실제 모델 성공 결과로 해석하지 않습니다. `verification/cpu_tests.json`에는 위 세 CPU 테스트 suite의 실행 환경, 결과 및 검증 범위를 저장합니다. 각 기록의 생성 시점과 대상 범위를 함께 확인해야 합니다. 기존 `cpu_proof_result.json`은 제공된 25% toy/분석 예제이며, 본 실행기의 공식 모델 10% 압축 결과가 아닙니다.
+</details>

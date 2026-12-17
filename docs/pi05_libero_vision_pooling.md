@@ -1,10 +1,8 @@
 # PyTorch π0.5 LIBERO의 베이스 카메라 토큰 Pooling
 
-`Pi0Config.vision_token_pooling`은 `none`(기본값), `avg`, `max`를 지원합니다.
-설정값을 덮어쓰려면 모델을 만들기 전에 `OPENPI_VISION_TOKEN_POOLING`을 지정합니다.
-Dense PyTorch 로더와 [FFN 프루닝 체크포인트 로더](../pruning/README.md)는 모두
-`PI0Pytorch`를 구성하고 공통 `embed_prefix` 메서드를 사용합니다. Pooling에 필요한
-추가 체크포인트 파라미터는 없으므로 기존 로더와 체크포인트의 부속 파일을 그대로 사용합니다.
+베이스 카메라의 가로 인접 토큰을 쌍으로 묶어 Gemma가 처리할 토큰 수를 줄입니다. Average는 쌍의 평균, Max는 채널별 최댓값을 남깁니다. p10 비교에서는 Max가 더 빨랐고 두 모드의 성공 여부는 같았습니다. [후보별 지연과 LIBERO 결과](research_evidence.md#lightweight-후보-선택)
+
+`Pi0Config.vision_token_pooling`은 `none`(기본값), `avg`, `max`를 지원합니다. Dense와 [FFN 프루닝 모델](../pruning/README.md)은 같은 `PI0Pytorch.embed_prefix`를 사용하며, Pooling용 가중치를 따로 저장할 필요가 없습니다. 불리언 `True`는 [전체 카메라 평균 Pooling](vision_token_pooling.md)에 사용합니다.
 
 ## 기존 분할 추론 평가기에서 실행
 
@@ -41,9 +39,7 @@ SigLIP와 PaliGemma 프로젝터를 거친 뒤 `avg`와 `max`는 행 우선으�
 | `avg` | 2 | 128 | 256 | 584 |
 | `max` | 2 | 128 | 256 | 584 |
 
-Prefill은 Prefix 텐서의 실제 길이로 KV Cache를 만듭니다. Denoising의 Attention Mask에도
-같은 길이를 사용하며, Denoising의 Position ID는 언어 패딩을 제외한 **유효한** Prefix 토큰 수부터
-시작합니다. 표준 모델 경로는 카메라 슬롯 세 개를 유지하므로 실제 길이는 968토큰과 840토큰입니다.
+KV Cache와 Denoising의 Attention Mask는 표의 실제 길이를 사용합니다. Denoising의 Position ID는 유효 Prefix 토큰 수부터 시작합니다. 카메라 슬롯 세 개를 유지하면 Prefix는 `none`에서 968토큰, `avg`·`max`에서 840토큰입니다.
 
 ## CPU 검증
 
@@ -55,6 +51,4 @@ JAX_PLATFORMS=cpu uv run pytest -q \
   src/openpi/models_pytorch/pi0_vision_pooling_cache_test.py
 ```
 
-테스트는 고정된 프로젝터 출력 토큰과 소형 CPU Gemma를 사용해 실제 KV Cache 및 Denoising 경로를
-검사합니다. CPU–T400 지연과 LIBERO 성공률은 실제 체크포인트로 별도 평가합니다.
-통합 이전의 Avg·Max 비교는 [상세 실험 기록](research_evidence.md#lightweight-후보-선택)에 정리했습니다.
+테스트는 고정된 프로젝터 출력과 소형 CPU Gemma로 KV Cache와 Denoising을 검사합니다.

@@ -14,20 +14,18 @@ git submodule update --init --recursive
 
 ## 공개 W8A8 모델로 LIBERO 평가
 
-**브랜치 다운로드 → W8A8 체크포인트 다운로드 → 환경 설정 → 모델 서버 실행 → LIBERO 평가 → 결과 공유** 순서다.
-사용 브랜치는 `quantization/w8a8-setup`이다.
-아래 명령은 `uv`, Git/Git LFS, NVIDIA driver/CUDA Toolkit(`nvcc`), EGL/OpenGL 및 빌드 도구가 있는 Linux GPU 서버의 Bash 기준이다.
-`scripts/serve_policy.py`가 기존 `load_w8a8_policy()`로 모델을 읽고, 기존 WebSocket 서버에 연결한다.
-`examples/libero/main.py`의 관측 전처리·action 실행·성공률 계산은 그대로 사용한다.
-FP 모델이나 학습 데이터 다운로드, 재양자화, 학습, export는 필요 없다. PaliGemma tokenizer는 첫 실행 때 별도 캐시 다운로드가 필요하다.
+공개 W8A8 체크포인트를 Linux GPU 서버에서 띄우고 기존 LIBERO 클라이언트로 평가합니다. 아래 명령은 `quantization/w8a8-setup` 브랜치와 Bash 기준입니다. `uv`, Git/Git LFS, NVIDIA 드라이버와 CUDA Toolkit(`nvcc`), EGL/OpenGL 및 빌드 도구를 준비합니다. FP 모델, 학습 데이터 또는 재양자화는 필요하지 않습니다. 첫 실행 시 PaliGemma 토크나이저 캐시가 필요합니다.
 
-이 평가 절차를 작성할 당시 서버와 평가기의 연결은 Windows 정적·CPU 검사 범위에서 확인했다. 실제 CUDA·LIBERO 평가는 실행하지 않았다.
-Python 3.11 문법 AST·메모리 내 컴파일, 서버 Ruff 검사, 기존 CPU 회귀 21개,
-의존성을 대체한 서버 연결 검사 10개 및 실제 Tyro 0.9.22 CLI 파싱 검사 11개를 통과했다.
-CLI 검사는 무거운 import와 평가 함수 본문을 제외했으며 모델 로딩·네트워크·시뮬레이터 실행 검증이 아니다.
-BitBLAS/TVM의 호환 버전·빌드는 아직 미확정이며, 아래 설치 명령만으로 GPU 실행이 검증되지는 않는다.
-기존 Docker 서버 이미지에는 BitBLAS가 없으므로 W8A8은 아래 호스트 서버 경로를 사용한다.
-후속 RTX A6000 실행에서는 합성 입력으로 INT8 커널 호출을 확인했다. W8A8의 LIBERO 폐루프 성공률은 미확인이다. [후속 GPU 실행 기록](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
+후속 RTX A6000 실행에서는 합성 입력의 INT8 커널 호출을 확인했습니다. W8A8의 LIBERO 폐루프 성공률은 미확인입니다. 기존 Docker 서버 이미지에는 BitBLAS가 없어 아래 호스트 경로를 사용합니다. [GPU 결과와 범위](../../docs/research_evidence.md#w8a8-실행-기록과-기술적-한계)
+
+<details>
+<summary>평가 연결 경로와 초기 CPU 검사</summary>
+
+`scripts/serve_policy.py`가 `load_w8a8_policy()`로 모델을 읽어 기존 WebSocket 서버에 연결합니다. 관측 전처리·행동 실행·성공률 계산은 `examples/libero/main.py`가 수행합니다.
+
+초기 Windows 점검에서 Python 3.11 AST·메모리 내 컴파일, 서버 Ruff, CPU 회귀 21개, 대체 의존성을 사용한 서버 연결 10개, Tyro 0.9.22 CLI 파싱 11개가 통과했습니다. CLI 검사에는 무거운 import와 평가 함수 본문이 포함되지 않았습니다.
+
+</details>
 
 ### 1. 브랜치와 체크포인트 다운로드
 
@@ -73,10 +71,7 @@ uv pip install --python examples/libero/.venv/bin/python \
   -e packages/openpi-client -e third_party/libero
 ```
 
-BitBLAS 설치의 출발점은 [공식 설치 안내](https://github.com/microsoft/BitBLAS/blob/main/README.md#installing-with-pip)다.
-로더에는 `bitblas.ops.Matmul/MatmulConfig`, `transform_weight`, `backend="tir"` 및 INT8×INT8→INT32가 필요하다.
-지원되는 CUDA/TVM 빌드를 준비해야 하며 커널 생성·packing·INT8 probe가 실패하면 서버는 중단한다.
-추가 설치 후 환경을 유지하도록 실행 명령에는 `uv run --no-sync`를 사용한다.
+CUDA와 호환되는 BitBLAS/TVM 빌드를 준비합니다. 커널 생성·packing·probe에 실패하면 서버가 중단됩니다. 설치 후 환경을 유지하도록 실행 명령에는 `uv run --no-sync`를 사용합니다. [공식 BitBLAS 설치 안내](https://github.com/microsoft/BitBLAS/blob/main/README.md#installing-with-pip) · [필수 API와 커널 검사](../../quantization/w8a8/README.md#체크포인트와-실행-환경)
 
 ### 3. 모델 서버 실행 (터미널 1)
 
@@ -95,10 +90,7 @@ uv run --no-sync scripts/serve_policy.py --env LIBERO --port 8000 \
   --policy.disable-compile-for-validation 2>&1 | tee "$RUN/server.log"
 ```
 
-서버가 8000 포트에서 대기할 때까지 기다린다. 최초 실행은 tokenizer 다운로드와 BitBLAS 커널 컴파일·probe로 오래 걸릴 수 있다.
-위 명령은 기존 로더의 검증용 옵션으로 `torch.compile`을 끈다. BitBLAS 커널 생성은 수행하며, compile 활성 조합은 미검증이다.
-`--policy.dir`에는 다운로드한 로컬 폴더를 지정한다. 기본 FP 서버는 기존처럼 `uv run scripts/serve_policy.py --env LIBERO`로 실행한다.
-커스텀 FP 체크포인트의 `policy:checkpoint --policy.config ... --policy.dir ...`도 유지된다.
+서버가 8000 포트에서 대기할 때까지 기다립니다. 첫 실행은 토크나이저 다운로드와 BitBLAS 커널 컴파일·probe로 오래 걸릴 수 있습니다. 위 명령은 `torch.compile`을 끈 상태로 BitBLAS 커널을 준비합니다. `--policy.dir`에는 로컬 체크포인트를 지정합니다. 기본 FP는 `uv run scripts/serve_policy.py --env LIBERO`, 별도 FP 체크포인트는 `policy:checkpoint --policy.config ... --policy.dir ...`로 실행합니다.
 
 ### 4. LIBERO 평가 (터미널 2, 같은 저장소 루트)
 
