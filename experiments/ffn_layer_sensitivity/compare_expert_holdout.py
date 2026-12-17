@@ -14,8 +14,8 @@ UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
 os.environ["CUDA_VISIBLE_DEVICES"] = UUID
 
 LAB = Path("/home/intern01/vla_lab")
-CODE = LAB / "experiments/ffn_layer_sensitivity"
-SOURCE = Path("/data/intern01/openpi0.5-pruning")
+CODE = Path(__file__).resolve().parent
+SOURCE = CODE.parents[1]
 OBSERVATIONS = LAB / (
     "outputs/ffn_layer_sensitivity/"
     "holdout_initial_observations_Nm3Php"
@@ -235,7 +235,7 @@ def main():
         print("사전 검사 완료. 모델은 로드하지 않았습니다.", flush=True)
         return 0
 
-    sys.path.insert(0, str(LAB / "experiments/visionzip"))
+    sys.path.insert(0, str(pilot.VISIONZIP))
     import serve_visionzip as existing
     import torch
 

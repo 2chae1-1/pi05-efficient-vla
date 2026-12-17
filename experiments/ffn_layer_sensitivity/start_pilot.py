@@ -1,4 +1,4 @@
-"""Locate existing OpenPI sources, preflight, then launch the FFN pilot.
+"""Preflight and launch the FFN pilot using this OpenPI checkout.
 
 No installation, download, process termination or original-repository edits.
 --wait optionally queues the pilot until the existing campaign AND GPU are free.
@@ -29,14 +29,9 @@ def main():
     if not any(isinstance(n, ast.FunctionDef) and n.name == "main" for n in tree.body):
         raise SystemExit("Pilot file is incomplete: missing main()")
 
-    candidates = [lab / "src", lab / "openpi/src", lab / "openpi0.5/src",
-                  Path("/data/intern01/openpi0.5-pruning/src"),
-                  Path("/home/intern01/openpi0.5/src"), Path("/home/intern01/openpi/src")]
-    # Only inspect direct children of the named lab; no broad filesystem scan.
-    candidates.extend(p / "src" for p in lab.iterdir() if p.is_dir() and not p.name.startswith("."))
-    source = next((p for p in candidates if (p / "openpi/models_pytorch/pi0_pytorch.py").is_file()), None)
-    if source is None:
-        raise SystemExit("Could not locate existing OpenPI source. Checked: " + ", ".join(map(str, candidates)))
+    source = pilot.parents[2] / "src"
+    if not (source / "openpi/models_pytorch/pi0_pytorch.py").is_file():
+        raise SystemExit(f"Could not locate OpenPI source: {source}")
     env = os.environ.copy()
     env["PYTHONPATH"] = str(source) + os.pathsep + env.get("PYTHONPATH", "")
     env["CUDA_VISIBLE_DEVICES"] = ""

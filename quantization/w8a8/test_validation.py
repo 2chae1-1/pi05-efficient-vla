@@ -243,7 +243,7 @@ class BenchmarkTest(unittest.TestCase):
         for index, results in enumerate(variants):
             with self.subTest(case=index):
                 comparison = self.benchmark.build_comparison(results)
-                self.assertEqual(comparison["status"], "not_run")
+                self.assertEqual(comparison["status"], "not_measured")
                 self.assertTrue(all(value is None for value in comparison["speedup"].values()))
 
     def test_strict_json_and_csv_preserve_null_and_partial_rows(self):
@@ -287,6 +287,8 @@ class BenchmarkTest(unittest.TestCase):
         after = copy.deepcopy(before)
         for layer in after["layers"]:
             layer["forward_calls"] = 1
+            layer["last_activation_dtype"] = "torch.int8"
+            layer["last_output_dtype"] = "torch.int32"
         self.benchmark.check_kernel_execution(before, after, names)
         variants = []
         uncalled = copy.deepcopy(after)
@@ -336,13 +338,16 @@ runpy.run_path(script, run_name='__main__')
             ]
             result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual({item.name for item in output.iterdir()}, {"summary.json", "latency.csv", "benchmark.log"})
+            self.assertEqual(
+                {item.name for item in output.iterdir()}, {"summary.json", "summary.csv", "latency.csv", "benchmark.log"}
+            )
             original = (output / "summary.json").read_bytes()
             summary = json.loads(original)
             self.assertEqual(summary["status"], "incomplete")
             self.assertTrue(all(value is None for value in summary["comparison"]["speedup"].values()))
+            self.assertEqual(summary["models"]["fp"]["status"], "not_measured")
+            self.assertEqual(summary["models"]["w8a8"]["failure_stage"], "checkpoint_preflight")
             for name in ("fp", "w8a8"):
-                self.assertEqual(summary["models"][name]["failure_stage"], "checkpoint_preflight")
                 self.assertIsNone(summary["models"][name]["latency_statistics"]["mean_ms"])
                 self.assertTrue(summary["models"][name]["error"])
             with (output / "latency.csv").open(newline="", encoding="utf-8") as handle:

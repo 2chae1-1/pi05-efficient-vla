@@ -22,6 +22,7 @@ from time import perf_counter
 
 UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
 LAB = Path("/home/intern01/vla_lab")
+VISIONZIP = Path(__file__).resolve().parents[1] / "visionzip"
 CAMPAIGN = LAB / "outputs/visionzip/campaign_init0_3_seed123/episodes.csv"
 DEFAULT_OBS = LAB / "outputs/visionzip/libero10_task0_init0_20261130T133739_824163Z/observation.npz"
 CHECKPOINT = Path("/data/intern01/checkpoints/pi05_libero_bf16/model.safetensors")
@@ -59,9 +60,9 @@ def preflight(args):
     for p in (args.observation, CHECKPOINT,
               CHECKPOINT.parent / "assets/physical-intelligence/libero/norm_stats.json",
               Path("/home/intern01/.cache/openpi/big_vision/paligemma_tokenizer.model"),
-              LAB / "experiments/visionzip/serve_visionzip.py",
-              LAB / "experiments/visionzip/split_t400_timed.py",
-              LAB / "experiments/visionzip/visionzip_runtime.py"):
+              VISIONZIP / "serve_visionzip.py",
+              VISIONZIP / "split_t400_timed.py",
+              VISIONZIP / "visionzip_runtime.py"):
         if not p.is_file():
             issues.append(f"Missing file: {p}")
     for module in ("torch", "numpy", "safetensors", "transformers", "openpi"):
@@ -123,7 +124,7 @@ def main():
         return 2
 
     # Import the exact existing runtime only after resource checks pass.
-    sys.path.insert(0, str(LAB / "experiments/visionzip"))
+    sys.path.insert(0, str(VISIONZIP))
     import serve_visionzip as existing
     import numpy as np
     import torch

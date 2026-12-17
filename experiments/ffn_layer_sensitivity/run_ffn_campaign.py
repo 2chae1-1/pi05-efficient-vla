@@ -15,10 +15,8 @@ def main():
     here = Path(__file__).resolve().parent
     lab = Path("/home/intern01/vla_lab")
     sim_python = Path("/data/intern01/libero-eval/.venv/bin/python")
-    candidates = [lab / "src", lab / "openpi/src", lab / "openpi0.5/src",
-                  Path("/data/intern01/openpi0.5-pruning/src")]
-    source = next((p for p in candidates if (p / "openpi/models_pytorch/pi0_pytorch.py").is_file()), None)
-    if source is None:
+    source = here.parents[1] / "src"
+    if not (source / "openpi/models_pytorch/pi0_pytorch.py").is_file():
         raise SystemExit("Existing OpenPI source not found; nothing installed")
     client = source.parent / "packages/openpi-client/src"
     for p in (client / "openpi_client", sim_python,

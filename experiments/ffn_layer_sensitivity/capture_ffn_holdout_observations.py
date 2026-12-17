@@ -9,7 +9,7 @@ import runpy
 import subprocess
 
 UUID = "GPU-4c59f2ca-aca6-62ba-c50a-b4e9c716ba96"
-REPO = Path("/data/intern01/openpi0.5-pruning")
+REPO = Path(__file__).resolve().parents[2]
 
 # 시뮬레이터는 CPU에서 실행한다.
 os.environ["CUDA_VISIBLE_DEVICES"] = ""

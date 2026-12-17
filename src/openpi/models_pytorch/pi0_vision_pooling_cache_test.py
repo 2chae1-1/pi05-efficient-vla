@@ -135,20 +135,24 @@ def _run_inference(model, observation, noise, path):
     )
 
 
-@pytest.mark.parametrize(("mode", "image_tokens"), [("none", 512), ("avg", 384), ("max", 384)])
-@pytest.mark.parametrize("path", ["split-style", "sample-actions", "sample-actions-skip-empty"])
+@pytest.mark.parametrize(("mode", "image_tokens"), [("none", 512), ("avg", 384), ("max", 384), (True, 256)])
+@pytest.mark.parametrize(
+    "path", ["split-style", "sample-actions", "sample-actions-skip-empty", "sample-actions-config-skip"]
+)
 def test_libero_prefix_cache_and_denoising_positions(mode, image_tokens, path):
     model = _make_model(mode)
     backbone = model.paligemma_with_expert
     # Even when enabled, the option is a no-op for batch size two.
-    model.config = dataclasses.replace(model.config, trim_language_padding=True)
+    model.config = dataclasses.replace(
+        model.config, trim_language_padding=True, pytorch_skip_inactive_images=path == "sample-actions-config-skip"
+    )
     valid_prompt_tokens = torch.tensor([17, 9])
     prompt_mask = torch.arange(200)[None, :] < valid_prompt_tokens[:, None]
     actions = _run_inference(model, _make_observation(prompt_mask), torch.zeros(2, 3, 2), path)
     assert actions.shape == (2, 3, 2)
     assert torch.isfinite(actions).all()
 
-    inactive_image_tokens = 256 if path == "sample-actions" else 0
+    inactive_image_tokens = (128 if mode is True else 256) if path == "sample-actions" else 0
     prefix_len = image_tokens + inactive_image_tokens + 200
     prefix_pad = torch.cat(
         (

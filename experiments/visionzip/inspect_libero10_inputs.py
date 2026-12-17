@@ -149,7 +149,7 @@ def main():
     print("\n실제 관측 prefix 입력 정리:", details)
     print("남긴 카메라:", [camera_names[i] for i in expected_indices])
     print("이미지·토큰·마스크 보존 검사: PASS")
-    return data    
+    return data
 
 if __name__ == "__main__":
     main()

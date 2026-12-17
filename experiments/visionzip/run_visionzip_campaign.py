@@ -10,10 +10,10 @@ from pathlib import Path
 
 
 BASE = Path("/home/intern01/vla_lab")
-EXPERIMENT = BASE / "experiments/visionzip"
+EXPERIMENT = Path(__file__).resolve().parent
 OUT = BASE / "outputs/visionzip/campaign_init0_3_seed123"
 
-REPO = Path("/data/intern01/openpi0.5-pruning")
+REPO = EXPERIMENT.parents[1]
 EVAL = Path("/data/intern01/libero-eval")
 PYTHON = EVAL / ".venv/bin/python"
 

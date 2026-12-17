@@ -9,7 +9,7 @@ from libero.libero import benchmark
 from openpi_client import image_tools
 
 
-REPO = Path("/data/intern01/openpi0.5-pruning")
+REPO = Path(__file__).resolve().parents[2]
 OUTPUT_ROOT = Path("/home/intern01/vla_lab/outputs/visionzip")
 
 TASK_ID = 0

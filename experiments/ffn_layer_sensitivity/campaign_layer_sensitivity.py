@@ -44,7 +44,7 @@ def main():
     if not checks["ready"]:
         raise RuntimeError("Preflight failed; no model was loaded")
 
-    sys.path.insert(0, str(pilot.LAB / "experiments/visionzip"))
+    sys.path.insert(0, str(pilot.VISIONZIP))
     import serve_visionzip as existing
     import numpy as np
     import torch

@@ -12,7 +12,7 @@ os.environ["CUDA_VISIBLE_DEVICES"] = ""
 os.environ["MUJOCO_GL"] = "osmesa"
 os.environ["PYOPENGL_PLATFORM"] = "osmesa"
 os.environ["OMP_NUM_THREADS"] = "2"
-REPO = Path("/data/intern01/openpi0.5-pruning")
+REPO = Path(__file__).resolve().parents[2]
 
 
 def write_json(path, obj):

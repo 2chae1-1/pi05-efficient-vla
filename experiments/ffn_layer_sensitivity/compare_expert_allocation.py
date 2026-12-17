@@ -97,10 +97,8 @@ def main():
     if args.run and args.check_only:
         parser.error('Choose --run or --check-only')
 
-    sources = [LAB / 'src', LAB / 'openpi/src', LAB / 'openpi0.5/src',
-               Path('/data/intern01/openpi0.5-pruning/src')]
-    source = next((p for p in sources if (p / 'openpi/models_pytorch/pi0_pytorch.py').is_file()), None)
-    if source is None:
+    source = Path(__file__).resolve().parents[2] / 'src'
+    if not (source / 'openpi/models_pytorch/pi0_pytorch.py').is_file():
         raise SystemExit('Existing OpenPI source not found; nothing installed')
     client = source.parent / 'packages/openpi-client/src'
     if not (client / 'openpi_client').is_dir():
@@ -137,7 +135,7 @@ def main():
     if not checks['ready']:
         raise SystemExit('STOP: no model loaded; existing processes left untouched')
 
-    sys.path.insert(0, str(LAB / 'experiments/visionzip'))
+    sys.path.insert(0, str(pilot.VISIONZIP))
     import serve_visionzip as existing
     import numpy as np
     import torch
