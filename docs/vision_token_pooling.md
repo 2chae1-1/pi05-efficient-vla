@@ -41,7 +41,7 @@ assets. `create_trained_policy` selects PyTorch by the presence of
 `serve_policy.py` CLI does not expose a model configuration override, so use the
 programmatic setup above. Change only `vision_token_pooling` to `False` for the
 comparison run. Install the repository's required Transformers replacements as
-described in the main README before loading the PyTorch model.
+described in the [OpenPI PyTorch setup](../README_UPSTREAM.md#pytorch-support) before loading the PyTorch model.
 
 ## Operation and sequence lengths
 

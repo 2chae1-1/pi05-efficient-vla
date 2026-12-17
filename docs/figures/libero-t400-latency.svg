@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="756" height="350" viewBox="0 0 756 350" role="img" aria-labelledby="title desc">
+  <title id="title">Fixed-observation policy latency on CPU and NVIDIA T400</title>
+  <desc id="desc">Two independent comparisons on a common zero-based scale. Camera skipping reduces the median from 10.363 to 7.471 seconds. Gemma p10 reduces the median from 11.799 to 10.855 seconds.</desc>
+  <rect x="1" y="1" width="754" height="348" rx="14" fill="#f7fafc" stroke="#b6c4d2"/>
+  <g font-family="system-ui, Segoe UI, sans-serif" fill="#182b3e">
+    <text x="26" y="39" font-size="24" font-weight="700">Fixed-observation policy latency</text>
+    <text x="26" y="64" font-size="15" fill="#43596e">CPU–NVIDIA T400 · pre-integration medians · independent A/B runs</text>
+    <g stroke="#d3dde6">
+      <path d="M178 109V295 M330 109V295 M482 109V295 M634 109V295"/>
+      <path d="M178 295H634" stroke="#8295a8"/>
+    </g>
+    <g font-size="16" font-weight="700">
+      <text x="26" y="102">Inactive camera skipping</text>
+      <text x="710" y="102" text-anchor="end" fill="#00675f">27.9% lower</text>
+      <text x="26" y="204">Gemma language FFN p10</text>
+      <text x="710" y="204" text-anchor="end" fill="#00675f">8.0% lower</text>
+    </g>
+    <g font-size="15">
+      <text x="26" y="134">Dense</text>
+      <text x="26" y="166">Skip inactive view</text>
+      <text x="26" y="236">Dense</text>
+      <text x="26" y="268">Pruned</text>
+    </g>
+    <g fill="#54738d">
+      <rect x="178" y="116" width="393.794" height="24" rx="4"/>
+      <rect x="178" y="218" width="448.362" height="24" rx="4"/>
+    </g>
+    <g fill="#00766d">
+      <rect x="178" y="148" width="283.898" height="24" rx="4"/>
+      <rect x="178" y="250" width="412.49" height="24" rx="4"/>
+    </g>
+    <g fill="#ffffff" font-size="15" font-weight="700" text-anchor="end">
+      <text x="561.794" y="133">10.363 s</text>
+      <text x="451.898" y="165">7.471 s</text>
+      <text x="616.362" y="235">11.799 s</text>
+      <text x="580.49" y="267">10.855 s</text>
+    </g>
+    <g font-size="14" text-anchor="middle" fill="#43596e">
+      <text x="178" y="316">0</text>
+      <text x="330" y="316">4</text>
+      <text x="482" y="316">8</text>
+      <text x="634" y="316">12 s</text>
+    </g>
+  </g>
+</svg>

@@ -1,5 +1,7 @@
 # LIBERO Benchmark
 
+> This project extended the upstream guide with a W8A8 evaluation workflow.
+
 This example runs the LIBERO benchmark: https://github.com/Lifelong-Robot-Learning/LIBERO
 
 Note: When updating requirements.txt in this directory, there is an additional flag `--extra-index-url https://download.pytorch.org/whl/cu113` that must be added to the `uv pip compile` command.

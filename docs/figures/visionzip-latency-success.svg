@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="756" height="252" viewBox="0 0 756 252" role="img" aria-labelledby="title desc">
+  <title id="title">VisionZip · 요청 지연과 LIBERO-10 성공률</title>
+  <desc id="desc">Dense에서 merge128로 바꾸면 요청당 평균 추론 시간은 9.865초에서 8.026초, 성공률은 39/40(97.5%)에서 32/40(80.0%)으로 줄었습니다.</desc>
+  <rect x="1" y="1" width="754" height="250" rx="14" fill="#f7fafc" stroke="#b6c4d2"/>
+  <g font-family="system-ui, Malgun Gothic, Apple SD Gothic Neo, sans-serif" fill="#182b3e">
+    <text x="26" y="38" font-size="23" font-weight="700">VisionZip · 요청 지연과 LIBERO-10 성공률</text>
+    <text x="26" y="62" font-size="15" fill="#43596e">통합 이전 연구 보고서 · Dense와 merge128 각각 40회</text>
+    <rect x="26" y="81" width="11" height="11" rx="2" fill="#54738d"/>
+    <text x="43" y="91" font-size="14">Dense</text>
+    <rect x="136" y="81" width="11" height="11" rx="2" fill="#00766d"/>
+    <text x="153" y="91" font-size="14">VisionZip merge128</text>
+    <g>
+      <text x="26" y="125" font-size="16" font-weight="700">요청당 평균 추론 시간</text>
+      <path d="M26 144V210 M150 144V210 M274 144V210" stroke="#d3dde6"/>
+      <path d="M26 210H274" stroke="#8295a8"/>
+      <rect x="26" y="147" width="244.652" height="19" rx="3" fill="#54738d"/>
+      <text x="348" y="161" font-size="15" font-weight="700" text-anchor="end">9.865초</text>
+      <rect x="26" y="174" width="199.0448" height="19" rx="3" fill="#00766d"/>
+      <text x="348" y="188" font-size="15" font-weight="700" text-anchor="end">8.026초</text>
+      <g fill="#43596e" font-size="13">
+      <text x="26" y="231" text-anchor="start">0</text>
+      <text x="150" y="231" text-anchor="middle">5</text>
+      <text x="274" y="231" text-anchor="end">10초</text>
+      </g>
+    </g>
+    <g>
+      <text x="398" y="125" font-size="16" font-weight="700">LIBERO-10 성공률</text>
+      <path d="M398 144V210 M522 144V210 M646 144V210" stroke="#d3dde6"/>
+      <path d="M398 210H646" stroke="#8295a8"/>
+      <rect x="398" y="147" width="241.8" height="19" rx="3" fill="#54738d"/>
+      <text x="720" y="161" font-size="15" font-weight="700" text-anchor="end">39/40</text>
+      <rect x="398" y="174" width="198.4" height="19" rx="3" fill="#00766d"/>
+      <text x="720" y="188" font-size="15" font-weight="700" text-anchor="end">32/40</text>
+      <g fill="#43596e" font-size="13">
+      <text x="398" y="231" text-anchor="start">0</text>
+      <text x="522" y="231" text-anchor="middle">20</text>
+      <text x="646" y="231" text-anchor="end">40건</text>
+      </g>
+    </g>
+  </g>
+</svg>

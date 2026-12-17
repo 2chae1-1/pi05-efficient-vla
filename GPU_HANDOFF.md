@@ -23,7 +23,7 @@ git pull --ff-only
   저장소의 기존 기준 환경은 Python 3.11, PyTorch 2.7.1, Transformers 4.53.2다.
   W8A8의 실제 필요 VRAM은 미측정이므로 특정 GPU에서 수용 가능하다고 가정하지 않는다.
 - 기존 OpenPI 환경이 있으면 재사용한다. 새 환경은 저장소의
-  [설치 안내](README.md#installation)와 [PyTorch 설정](README.md#pytorch-support)을 따른다.
+  [설치 안내](README_UPSTREAM.md#installation)와 [PyTorch 설정](README_UPSTREAM.md#pytorch-support)을 따른다.
   저장소 루트의 기본 가상환경을 만들 때 사용할 명령은 다음과 같다.
 
   ```bash

@@ -1,323 +1,165 @@
-# openpi
+# π0.5 Efficient VLA — Model Compression & Inference Optimization
 
-openpi holds open-source models and packages for robotics, published by the [Physical Intelligence team](https://www.physicalintelligence.company/).
+Physical Intelligence의 사전학습 OpenPI π0.5를 바탕으로, 로봇 정책의 **어느 구간에서 시간이 가장 많이 걸리는지**, **어떤 연산을 줄여도 작업을 끝낼 수 있는지**를 검증한 Efficient AI 연구입니다. SigLIP 인코딩, Gemma Prefill, Action Expert Denoising을 나눠 병목을 살피고, 입력 최적화·Structured Pruning·Vision Token Compression을 구현했습니다. 동일 관측에서 추론 비용을 비교하고, LIBERO 폐루프에서는 작업 성공률과 에피소드 비용까지 확인했습니다.
 
-Currently, this repo contains three types of models:
-- the [π₀ model](https://www.physicalintelligence.company/blog/pi0), a flow-based vision-language-action model (VLA).
-- the [π₀-FAST model](https://www.physicalintelligence.company/research/fast), an autoregressive VLA, based on the FAST action tokenizer.
-- the [π₀.₅ model](https://www.physicalintelligence.company/blog/pi05), an upgraded version of π₀ with better open-world generalization trained with [knowledge insulation](https://www.physicalintelligence.company/research/knowledge_insulation). Note that, in this repository, we currently only support the flow matching head for both $\pi_{0.5}$ training and inference.
+[실험 근거와 검증 범위](docs/research_evidence.md) · [Lightweight 실행 가이드](docs/pi05_libero_lightweight.md) · [OpenPI 설치](README_UPSTREAM.md#installation) · [사전학습 모델 사용법](README_UPSTREAM.md#running-inference-for-a-pre-trained-model)
 
-For all models, we provide _base model_ checkpoints, pre-trained on 10k+ hours of robot data, and examples for using them out of the box or fine-tuning them to your own datasets.
+## 주요 연구 결과
 
-This is an experiment: $\pi_0$ was developed for our own robots, which differ from the widely used platforms such as [ALOHA](https://tonyzhaozh.github.io/aloha/) and [DROID](https://droid-dataset.github.io/), and though we are optimistic that researchers and practitioners will be able to run creative new experiments adapting $\pi_0$ to their own platforms, we do not expect every such attempt to be successful. All this is to say: $\pi_0$ may or may not work for you, but you are welcome to try it and see!
+| 연구 결과 | 비교 기준과 의미 |
+| --- | --- |
+| **비활성 카메라 생략으로 정책 추론 중앙값 27.9% 감소** | CPU–NVIDIA T400 고정 관측에서 **10.363 → 7.471초**. 비활성 시점의 SigLIP 인코딩을 건너뛰고 Prefix를 **968 → 712토큰**으로 줄였습니다. [저장소 측정 요약](docs/libero_t400_results.md) |
+| **Gemma 언어 FFN p10으로 전체 파라미터 5.01% 감소** | 별도 고정 관측 비교에서 **11.799 → 10.855초**. LIBERO-Spatial 태스크 0의 초기 상태 7개에서 Dense와 p10 모두 **7/7** 성공했습니다. [저장소 측정 요약](docs/libero_t400_results.md) |
+| **1,080개 마스킹 조건으로 레이어 민감도 분석** | 같은 제거 예산에서 비균일 배분의 행동 RMSE가 새 초기 상태 검증 **90개 조건에서 17.33% 감소**했습니다. 후속 구조적 프루닝 평가에서는 균일 **20/24**, 비균일 **22/24**를 기록했습니다. [Action Expert 실험 근거](docs/research_evidence.md#레이어-민감도와-action-expert-프루닝) |
+| **VisionZip의 요청 가속과 폐루프 성능 간 Trade-off 확인** | 요청당 평균 추론 시간은 **9.865 → 8.026초**였지만, 성공은 **39/40 → 32/40**으로 줄었고 평균 에피소드 시간은 **542.9 → 591.5초**로 늘었습니다. [VisionZip 실험 근거](docs/research_evidence.md#visionzip-폐루프-평가) |
 
-## Updates
+## 모델 구조와 최적화 지점
 
-- [Sept 2025] We released PyTorch support in openpi.
-- [Sept 2025] We released pi05, an upgraded version of pi0 with better open-world generalization.
-- [Sept 2025]: We have added an [improved idle filter](examples/droid/README_train.md#data-filtering) for DROID training.
-- [Jun 2025]: We have added [instructions](examples/droid/README_train.md) for using `openpi` to train VLAs on the full [DROID dataset](https://droid-dataset.github.io/). This is an approximate open-source implementation of the training pipeline used to train pi0-FAST-DROID. 
+SigLIP 이미지 토큰과 Gemma 텍스트 임베딩을 결합해 멀티모달 Prefix를 구성합니다. Gemma는 관측마다 한 번 Prefill을 수행해 KV Cache를 만들고, Action Expert는 여러 차례의 flow-matching Denoising에서 이 캐시를 재사용해 행동 묶음(Action Chunk)을 예측합니다. 초기 CPU 프로파일에서 정책 추론 중앙값은 9.614초, KV Cache 생성 구간의 중앙값은 7.277초였습니다. 이 관찰을 바탕으로 Prefix 길이와 Gemma FFN 비용부터 줄였습니다. 구간별 중앙값은 각각 집계했습니다. [프로파일 기록과 비교 조건](docs/research_evidence.md#통합-이전-cput400-측정)
 
-
-## Requirements
-
-To run the models in this repository, you will need an NVIDIA GPU with at least the following specifications. These estimations assume a single GPU, but you can also use multiple GPUs with model parallelism to reduce per-GPU memory requirements by configuring `fsdp_devices` in the training config. Please also note that the current training script does not yet support multi-node training.
-
-| Mode               | Memory Required | Example GPU        |
-| ------------------ | --------------- | ------------------ |
-| Inference          | > 8 GB          | RTX 4090           |
-| Fine-Tuning (LoRA) | > 22.5 GB       | RTX 4090           |
-| Fine-Tuning (Full) | > 70 GB         | A100 (80GB) / H100 |
-
-The repo has been tested with Ubuntu 22.04, we do not currently support other operating systems.
-
-## Installation
-
-When cloning this repo, make sure to update submodules:
-
-```bash
-git clone --recurse-submodules git@github.com:Physical-Intelligence/openpi.git
-
-# Or if you already cloned the repo:
-git submodule update --init --recursive
+```mermaid
+flowchart TD
+    Images["카메라 이미지와 유효 마스크"] --> Skip["비활성 카메라 생략"]
+    Skip --> Vision["SigLIP · Vision FFN Structured Pruning"]
+    Vision --> Tokens["이미지 Projection과 Vision Token Compression"]
+    Prompt["작업 지시와 선택적 이산 상태"] --> Language["토큰화와 후행 패딩 제거"]
+    Tokens --> Prefill["PaliGemma / Gemma Prefill · 언어 FFN Structured Pruning"]
+    Language --> Prefill
+    Prefill --> Cache["Prefix KV Cache"]
+    Cache --> Expert["Gemma Action Expert · 레이어 민감도 및 배분"]
+    Noise["행동 노이즈와 Denoising timestep"] --> Expert
+    Expert --> Actions["LIBERO에 전달할 Action Chunk"]
+    W8A8["W8A8 · 선택한 Linear Projection"] -.-> Prefill
+    W8A8 -.-> Expert
 ```
 
-We use [uv](https://docs.astral.sh/uv/) to manage Python dependencies. See the [uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/) to set it up. Once uv is installed, run the following to set up the environment:
+## 연구 가설과 구현
 
-```bash
-GIT_LFS_SKIP_SMUDGE=1 uv sync
-GIT_LFS_SKIP_SMUDGE=1 uv pip install -e .
+| 접근 | 병목과 실험 가설 |
+| --- | --- |
+| 비활성 카메라 생략 · 후행 패딩 제거 | 배치 전체에서 유효하지 않은 시점은 SigLIP 이전에 생략합니다. 배치 크기 1에서는 마지막 유효 프롬프트 토큰 뒤만 잘라냅니다. 같은 노이즈에서 행동 출력 차이를 비교해 입력 축소의 영향을 확인했습니다. [카메라 구현](docs/pytorch_inactive_images.md) · [패딩 행동 비교](experiments/visionzip/test_real_action_equivalence.py) |
+| Gemma · SigLIP Structured Pruning | 입출력 폭을 유지하면서 FFN의 중간 채널을 실제로 줄였습니다. Prefill과 이미지 인코딩에서 줄인 연산이 정책 전체 지연에 얼마나 반영되는지 각각 비교했습니다. [Gemma 프루닝](pruning/README.md) · [SigLIP 프루닝](docs/pi05_libero_vision_ffn.md) |
+| CPU–GPU 분할 추론 | GPU에는 반복 실행하는 Action Expert를 배치하고, 관측당 한 번 실행하는 Prefix는 CPU에 둡니다. CPU Prefill과 KV Cache 전송 비용을 포함해 병목을 추적했습니다. [분할 추론 서버](scripts/serve_libero_lightweight.py) |
+| VisionZip 기반 Vision Token Compression | 베이스 카메라 토큰을 선택·병합해 Prefill 입력을 줄였습니다. 시점별 정보 손실이 행동과 작업 결과에 미치는 영향은 폐루프로 평가했습니다. [토큰 압축 구현](experiments/visionzip/visionzip_runtime.py) |
+| 레이어 민감도 · 비균일 배분 | 같은 입력과 노이즈에서 한 층씩 마스킹해 행동 변화를 측정했습니다. 민감도가 높은 층에 더 많은 채널을 남겼을 때 같은 제거 예산에서 오차가 줄어드는지 비교했습니다. [민감도 캠페인](experiments/ffn_layer_sensitivity/campaign_layer_sensitivity.py) · [배분 비교](experiments/ffn_layer_sensitivity/compare_expert_allocation.py) |
+| W8A8 통합 | CPU 양자화·내보내기, manifest 기반 Linear 교체, BitBLAS 커널 진단을 연결했습니다. 공개 체크포인트의 검증 범위는 메타데이터와 CPU 검사까지입니다. [W8A8 통합](quantization/w8a8/README.md) |
+
+## 하드웨어를 고려한 추론 파이프라인
+
+```mermaid
+flowchart TD
+    Obs["LIBERO 관측"] --> CPU["CPU · 입력 변환, SigLIP, Gemma Prefill"]
+    CPU --> Transfer["레이어별 K/V, Prefix 마스크, 상태, 초기 행동 노이즈 전달"]
+    Transfer --> Denoise["선택한 장치 · KV Cache를 재사용해 Denoising 10회"]
+    Denoise --> Act["CPU · 행동 후처리와 반환"]
+    Act --> Sim["LIBERO · 행동 실행 후 다시 관측"]
+    Sim --> Obs
 ```
 
-NOTE: `GIT_LFS_SKIP_SMUDGE=1` is needed to pull LeRobot as a dependency.
+Lightweight 서버는 BF16 체크포인트를 읽고 분할 추론을 FP32로 실행합니다. CPU에서 생성한 KV Cache는 요청마다 한 번 Denoising 장치로 전달합니다. VisionZip 계측 경로는 이미지 인코딩, Prefill, 전송, Denoising 시간을 따로 기록해 GPU에 상주시키는 연산을 줄였을 때 CPU 쪽에 남는 비용을 살필 수 있게 했습니다. [분할 추론 계측](experiments/visionzip/split_t400_timed.py) · [Lightweight 설정](docs/pi05_libero_lightweight.md)
 
-**Docker**: As an alternative to uv installation, we provide instructions for installing openpi using Docker. If you encounter issues with your system setup, consider using Docker to simplify installation. See [Docker Setup](docs/docker.md) for more details.
+## 최적화 기법
 
+### FFN Structured Pruning
 
-
-
-## Model Checkpoints
-
-### Base Models
-We provide multiple base VLA model checkpoints. These checkpoints have been pre-trained on 10k+ hours of robot data, and can be used for fine-tuning.
-
-| Model        | Use Case    | Description                                                                                                 | Checkpoint Path                                |
-| ------------ | ----------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| $\pi_0$      | Fine-Tuning | Base [π₀ model](https://www.physicalintelligence.company/blog/pi0) for fine-tuning                | `gs://openpi-assets/checkpoints/pi0_base`      |
-| $\pi_0$-FAST | Fine-Tuning | Base autoregressive [π₀-FAST model](https://www.physicalintelligence.company/research/fast) for fine-tuning | `gs://openpi-assets/checkpoints/pi0_fast_base` |
-| $\pi_{0.5}$    | Fine-Tuning | Base [π₀.₅ model](https://www.physicalintelligence.company/blog/pi05) for fine-tuning    | `gs://openpi-assets/checkpoints/pi05_base`      |
-
-### Fine-Tuned Models
-We also provide "expert" checkpoints for various robot platforms and tasks. These models are fine-tuned from the base models above and intended to run directly on the target robot. These may or may not work on your particular robot. Since these checkpoints were fine-tuned on relatively small datasets collected with more widely available robots, such as ALOHA and the DROID Franka setup, they might not generalize to your particular setup, though we found some of these, especially the DROID checkpoint, to generalize quite broadly in practice.
-
-| Model                    | Use Case    | Description                                                                                                                                                                                              | Checkpoint Path                                       |
-| ------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| $\pi_0$-FAST-DROID       | Inference   | $\pi_0$-FAST model fine-tuned on the [DROID dataset](https://droid-dataset.github.io/): can perform a wide range of simple table-top manipulation tasks 0-shot in new scenes on the DROID robot platform | `gs://openpi-assets/checkpoints/pi0_fast_droid`       |
-| $\pi_0$-DROID            | Fine-Tuning | $\pi_0$ model fine-tuned on the [DROID dataset](https://droid-dataset.github.io/): faster inference than $\pi_0$-FAST-DROID, but may not follow language commands as well                                | `gs://openpi-assets/checkpoints/pi0_droid`            |
-| $\pi_0$-ALOHA-towel      | Inference   | $\pi_0$ model fine-tuned on internal [ALOHA](https://tonyzhaozh.github.io/aloha/) data: can fold diverse towels 0-shot on ALOHA robot platforms                                                          | `gs://openpi-assets/checkpoints/pi0_aloha_towel`      |
-| $\pi_0$-ALOHA-tupperware | Inference   | $\pi_0$ model fine-tuned on internal [ALOHA](https://tonyzhaozh.github.io/aloha/) data: can unpack food from a tupperware container                                                                                                             | `gs://openpi-assets/checkpoints/pi0_aloha_tupperware` |
-| $\pi_0$-ALOHA-pen-uncap  | Inference   | $\pi_0$ model fine-tuned on public [ALOHA](https://dit-policy.github.io/) data: can uncap a pen                                                                                                          | `gs://openpi-assets/checkpoints/pi0_aloha_pen_uncap`  |
-| $\pi_{0.5}$-LIBERO      | Inference   | $\pi_{0.5}$ model fine-tuned for the [LIBERO](https://libero-project.github.io/datasets) benchmark: gets state-of-the-art performance (see [LIBERO README](examples/libero/README.md)) | `gs://openpi-assets/checkpoints/pi05_libero`      |
-| $\pi_{0.5}$-DROID      | Inference / Fine-Tuning | $\pi_{0.5}$ model fine-tuned on the [DROID dataset](https://droid-dataset.github.io/) with [knowledge insulation](https://www.physicalintelligence.company/research/knowledge_insulation): fast inference and good language-following | `gs://openpi-assets/checkpoints/pi05_droid`      |
-
-
-By default, checkpoints are automatically downloaded from `gs://openpi-assets` and are cached in `~/.cache/openpi` when needed. You can overwrite the download path by setting the `OPENPI_DATA_HOME` environment variable.
-
-
-
-
-## Running Inference for a Pre-Trained Model
-
-Our pre-trained model checkpoints can be run with a few lines of code (here our $\pi_0$-FAST-DROID model):
-```python
-from openpi.training import config as _config
-from openpi.policies import policy_config
-from openpi.shared import download
-
-config = _config.get_config("pi05_droid")
-checkpoint_dir = download.maybe_download("gs://openpi-assets/checkpoints/pi05_droid")
-
-# Create a trained policy.
-policy = policy_config.create_trained_policy(config, checkpoint_dir)
-
-# Run inference on a dummy example.
-example = {
-    "observation/exterior_image_1_left": ...,
-    "observation/wrist_image_left": ...,
-    ...
-    "prompt": "pick up the fork"
-}
-action_chunk = policy.infer(example)["actions"]
-```
-You can also test this out in the [example notebook](examples/inference.ipynb).
-
-We provide detailed step-by-step examples for running inference of our pre-trained checkpoints on [DROID](examples/droid/README.md) and [ALOHA](examples/aloha_real/README.md) robots.
-
-**Remote Inference**: We provide [examples and code](docs/remote_inference.md) for running inference of our models **remotely**: the model can run on a different server and stream actions to the robot via a websocket connection. This makes it easy to use more powerful GPUs off-robot and keep robot and policy environments separate.
-
-**Test inference without a robot**: We provide a [script](examples/simple_client/README.md) for testing inference without a robot. This script will generate a random observation and run inference with the model. See [here](examples/simple_client/README.md) for more details.
-
-
-
-
-
-## Fine-Tuning Base Models on Your Own Data
-
-We will fine-tune the $\pi_{0.5}$ model on the [LIBERO dataset](https://libero-project.github.io/datasets) as a running example for how to fine-tune a base model on your own data. We will explain three steps:
-1. Convert your data to a LeRobot dataset (which we use for training)
-2. Defining training configs and running training
-3. Spinning up a policy server and running inference
-
-### 1. Convert your data to a LeRobot dataset
-
-We provide a minimal example script for converting LIBERO data to a LeRobot dataset in [`examples/libero/convert_libero_data_to_lerobot.py`](examples/libero/convert_libero_data_to_lerobot.py). You can easily modify it to convert your own data! You can download the raw LIBERO dataset from [here](https://huggingface.co/datasets/openvla/modified_libero_rlds), and run the script with:
-
-```bash
-uv run examples/libero/convert_libero_data_to_lerobot.py --data_dir /path/to/your/libero/data
+```mermaid
+flowchart LR
+    Gate["Gate Projection · 선택한 출력 행 유지"] --> Product["Activation × Up Projection"]
+    Up["Up Projection · 같은 출력 행 유지"] --> Product
+    Product --> Down["Down Projection · 대응하는 입력 열 유지"]
+    Down --> Output["기존 출력 폭 유지"]
 ```
 
-**Note:** If you just want to fine-tune on LIBERO, you can skip this step, because our LIBERO fine-tuning configs point to a pre-converted LIBERO dataset. This step is merely an example that you can adapt to your own data.
+Gemma는 gate·up·down 가중치의 채널별 L2 norm 곱으로 순위를 매기고, 세 Projection에서 같은 중간 채널을 제거합니다. SigLIP은 `fc1`의 행과 편향, `fc2`의 대응 열을 함께 제거해 64채널 정렬 기준으로 중간 폭을 **4,304 → 3,904**로 줄였습니다. 이 **9.29%**는 SigLIP FFN 채널 기준입니다. Action Expert 민감도 분석에서는 가중치 차원을 유지한 채 활성값만 0으로 만들고, 이후 별도 구조적 프루닝 평가에서 실제 모델의 성공률과 메모리를 측정했습니다. [Gemma 구조 프루닝](pruning/README.md) · [SigLIP 실험](docs/pi05_libero_vision_ffn.md)
 
-### 2. Defining training configs and running training
+### VisionZip 기반 토큰 선택과 병합
 
-To fine-tune a base model on your own data, you need to define configs for data processing and training. We provide example configs with detailed comments for LIBERO below, which you can modify for your own dataset:
+SigLIP의 최종 레이어 Attention을 이용해 베이스 카메라의 토큰 **256개** 중 중요한 토큰 **96개**를 고릅니다. `merge128`은 남은 토큰에 대표 위치 32개를 두고, Key 유사도가 높은 토큰들을 같은 그룹으로 묶어 평균합니다. 왼쪽 손목 카메라의 256토큰은 유지하므로 전체 이미지 토큰은 **512 → 384**가 됩니다. 압축은 전체 해상도의 SigLIP 인코딩 이후에 적용합니다. [VisionZip 런타임](experiments/visionzip/visionzip_runtime.py) · [Spatial Pooling 비교 경로](docs/pi05_libero_vision_pooling.md)
 
-- [`LiberoInputs` and `LiberoOutputs`](src/openpi/policies/libero_policy.py): Defines the data mapping from the LIBERO environment to the model and vice versa. Will be used for both, training and inference.
-- [`LeRobotLiberoDataConfig`](src/openpi/training/config.py): Defines how to process raw LIBERO data from LeRobot dataset for training.
-- [`TrainConfig`](src/openpi/training/config.py): Defines fine-tuning hyperparameters, data config, and weight loader.
+![LIBERO 장면의 원본 256토큰과 선택된 주요 토큰 96개 및 병합 기준점 32개 비교](experiments/visionzip/comparison_96_128.png)
 
-We provide example fine-tuning configs for [π₀](src/openpi/training/config.py), [π₀-FAST](src/openpi/training/config.py), and [π₀.₅](src/openpi/training/config.py) on LIBERO data.
+*노란색은 주요 토큰, 청록색은 병합 기준점입니다. 시뮬레이션 이미지를 리사이즈하고 토큰 위치를 표시했습니다. [Physical Intelligence LIBERO 데이터셋](https://huggingface.co/datasets/physical-intelligence/libero) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [에피소드 0](experiments/visionzip/episode_000000.png) · [에피소드 1](experiments/visionzip/episode_000001.png) · [에피소드 2](experiments/visionzip/episode_000002.png)*
 
-Before we can run training, we need to compute the normalization statistics for the training data. Run the script below with the name of your training config:
+## 실험 평가
 
-```bash
-uv run scripts/compute_norm_stats.py --config-name pi05_libero
-```
+### 고정 관측에서 입력과 모델 비용 비교
 
-Now we can kick off training with the following command (the `--overwrite` flag is used to overwrite existing checkpoints if you rerun fine-tuning with the same config):
+![CPU–T400 정책 추론 중앙값. 비활성 카메라 생략 10.363초에서 7.471초, Gemma 언어 FFN p10 11.799초에서 10.855초. 두 실험의 기준은 각각 독립적입니다.](docs/figures/libero-t400-latency.svg)
 
-```bash
-XLA_PYTHON_CLIENT_MEM_FRACTION=0.9 uv run scripts/train.py pi05_libero --exp-name=my_experiment --overwrite
-```
+| CPU–T400 독립 A/B | 기준 중앙값 | 적용 후 중앙값 | 변화 |
+| --- | ---: | ---: | --- |
+| 비활성 카메라 생략 | 10.363초 | 7.471초 | **27.9% 감소**, 동일 노이즈에서 행동의 최대 절대 차이 약 2.0 × 10⁻⁷ |
+| Gemma 언어 FFN p10 | 11.799초 | 10.855초 | **8.0% 감소**, 전체 모델 파라미터 **5.01% 감소** |
+| 후행 패딩 제거 · p10 + Max Pooling | 6.221초 | 5.757초 | **7.5% 감소**, KV Cache 생성 중앙값 **4.317 → 3.763초** |
 
-The command will log training progress to the console and save checkpoints to the `checkpoints` directory. You can also monitor training progress on the Weights & Biases dashboard. For maximally using the GPU memory, set `XLA_PYTHON_CLIENT_MEM_FRACTION=0.9` before running training -- this enables JAX to use up to 90% of the GPU memory (vs. the default of 75%).
+각 A/B는 통합 이전에 수행했으며, 비교마다 고정 관측과 기준 모델 설정이 다릅니다. 패딩 수치는 저장소 외부 연구 보고서의 집계입니다. [저장소 측정 요약](docs/libero_t400_results.md) · [실험별 조건](docs/research_evidence.md#통합-이전-cput400-측정)
 
-**Note:** We provide functionality for *reloading* normalization statistics for state / action normalization from pre-training. This can be beneficial if you are fine-tuning to a new task on a robot that was part of our pre-training mixture. For more details on how to reload normalization statistics, see the [norm_stats.md](docs/norm_stats.md) file.
+### VisionZip · 요청 단위와 폐루프 결과
 
-### 3. Spinning up a policy server and running inference
+LIBERO-10의 태스크 10개에 초기 상태 4개를 적용해 Dense와 `merge128`을 각각 **40회** 평가했습니다. 시드 123과 Denoising 10회를 고정하고, 예측 행동을 5개 실행할 때마다 새 관측으로 재계획했습니다.
 
-Once training is complete, we can run inference by spinning up a policy server and then querying it from a LIBERO evaluation script. Launching a model server is easy (we use the checkpoint for iteration 20,000 for this example, modify as needed):
+![VisionZip Dense와 merge128 비교. 요청당 평균 추론 9.865초에서 8.026초, 작업 성공 39/40에서 32/40](docs/figures/visionzip-latency-success.svg)
 
-```bash
-uv run scripts/serve_policy.py policy:checkpoint --policy.config=pi05_libero --policy.dir=checkpoints/pi05_libero/my_experiment/20000
-```
+![VisionZip Dense와 merge128 비교. 평균 에피소드 시간 542.9초에서 591.5초, 전체 정책 요청 2,029건에서 2,681건](docs/figures/visionzip-episode-cost.svg)
 
-This will spin up a server that listens on port 8000 and waits for observations to be sent to it. We can then run an evaluation script (or robot runtime) that queries the server.
+**요청당 평균 추론 시간은 18.6% 줄었지만, 폐루프 효율은 개선되지 않았습니다.** 성공률은 **97.5% → 80.0%**로 떨어졌고, 전체 요청은 **32.1%** 늘었습니다. 실패를 포함한 평균 에피소드 시간도 **9.0%** 길어졌습니다. 토큰 압축이 Prefill 비용을 낮춰도, 새 관측이 계속 들어오는 정책에서는 행동 오차가 다음 관측과 재계획 횟수에 영향을 줄 수 있습니다. [보고서 집계와 실패 사례](docs/research_evidence.md#visionzip-폐루프-평가)
 
-For running the LIBERO eval in particular, we provide (and recommend using) a Dockerized workflow that handles both the policy server and the evaluation script together. See the [LIBERO README](examples/libero/README.md) for more details.
+### Action Expert · 마스킹으로 배분을 검증한 뒤 구조적 프루닝 평가
 
-If you want to embed a policy server call in your own robot runtime, we have a minimal example of how to do so in the [remote inference docs](docs/remote_inference.md).
+먼저 언어와 Action Expert의 **36개 층 × 초기 관측 10개 × 노이즈 시드 3개 = 1,080개 조건**에서 한 층씩 마스킹했습니다. 민감도가 높았던 Expert 0·17층에는 더 많은 채널을 남기고, 동일한 제거 예산을 다른 층에 재배분했습니다. 균일 배분과 비균일 배분의 행동 RMSE는 같은 관측과 노이즈에서 Dense 행동을 기준으로 계산했습니다.
 
+![Action Expert 균일 대비 비균일 배분의 행동 RMSE 17.35%, 17.33%, 19.41% 감소. 후속 구조적 프루닝의 폐루프 성공은 20/24에서 22/24](docs/figures/action-expert-allocation.svg)
 
+마스킹 실험에서 비균일 배분은 균일 배분 대비 **배분 선정 30개 조건에서 17.35%**, **새 초기 상태 90개 조건에서 17.33%**, **작업 중간 관측 30개 조건에서 19.41%** 낮은 행동 RMSE를 기록했습니다.
 
-### More Examples
+후속 구조적 프루닝 평가에서 Dense는 **24/24**, 균일은 **20/24**, 비균일은 **22/24**를 기록했습니다. 두 프루닝 모델의 GPU 피크 메모리는 Dense 대비 **1,670.4 → 1,540.9 MiB**, **7.8% 감소**했습니다. 전체 평균 정책 추론은 Dense **9.330초**, 균일 **9.531초**, 비균일 **9.561초**로, 전체 정책 가속 효과는 확인되지 않았습니다. [마스킹 조건과 후속 평가 근거](docs/research_evidence.md#레이어-민감도와-action-expert-프루닝)
 
-We provide more examples for how to fine-tune and run inference with our models on the ALOHA platform in the following READMEs:
-- [ALOHA Simulator](examples/aloha_sim)
-- [ALOHA Real](examples/aloha_real)
-- [UR5](examples/ur5)
+VisionZip과 Action Expert의 정량 결과는 **통합 이전 연구 보고서의 집계**입니다. 서버 원시 로그를 독립적으로 재검증하지 않았습니다. [출처와 검증 범위](docs/research_evidence.md)
 
-## PyTorch Support
+## Trade-off와 기술적 의사결정
 
-openpi now provides PyTorch implementations of π₀ and π₀.₅ models alongside the original JAX versions! The PyTorch implementation has been validated on the LIBERO benchmark (both inference and finetuning). A few features are currently not supported (this may change in the future):
+- **VisionZip:** 토큰 수와 요청 지연만 줄이는 것을 목표로 삼으면 작업 성공률과 에피소드 비용을 놓칠 수 있습니다. `merge128`은 실험 후보로 유지하고, 공유용 Lightweight 설정은 Pooling을 끈 두 시점을 사용합니다.
+- **Action Expert:** 비균일 배분은 같은 예산에서 행동 오차를 줄였고 후속 롤아웃에서도 균일 배분보다 2건 더 성공했습니다. Dense가 여전히 가장 많은 작업을 끝냈으며, Expert Denoising 구간의 개선폭도 작았습니다. 메모리 여유가 필요한 경우의 후보로 평가하고, 전체 지연 최적화는 CPU Prefill과 언어 FFN에 우선순위를 뒀습니다.
+- **SigLIP:** 독립 비교에서는 이미지 인코딩이 **1.218 → 1.077초**로 짧아졌습니다. Gemma 프루닝과 Max Pooling을 결합한 경로에서는 추가 정책 가속이 입증되지 않아 공유용 설정에 포함하지 않았습니다. [독립 A/B 근거](docs/research_evidence.md#통합-이전-cput400-측정)
 
-- The π₀-FAST model
-- Mixed precision training
-- FSDP (fully-sharded data parallelism) training
-- LoRA (low-rank adaptation) training
-- EMA (exponential moving average) weights during training
+## 공유용 Lightweight 모델
 
-### Setup
-1. Make sure that you have the latest version of all dependencies installed: `uv sync`
+초기 **p10 + Max Pooling**과 후속 **p15 + 후행 패딩 제거 + Max Pooling**을 거쳐, 공유용 `final`은 **Gemma 언어 FFN p15 + 후행 패딩 제거 + 유효 카메라 2개 + Pooling 없음**으로 구성했습니다. 이미지 토큰은 **512개**이며, CPU Prefill 후 선택한 CPU 또는 CUDA 장치에서 Denoising을 10회 실행합니다. `original`은 같은 두 시점을 사용하는 Dense 비교 모델입니다.
 
-2. Double check that you have transformers 4.53.2 installed: `uv pip show transformers`
+Pool-off 후보에서 Max Pooling 상태의 LIBERO-10 실패 5건 중 4건을 회복한 기록이 있습니다. 실패 사례를 골라 재평가한 중간 결과이므로 전체 성공률은 같은 케이스로 완료한 평가가 필요합니다. [후보 선택 근거](docs/research_evidence.md#lightweight-후보-선택) · [빌드·실행·평가 가이드](docs/pi05_libero_lightweight.md)
 
-3. Apply the transformers library patches:
-   ```bash
-   cp -r ./src/openpi/models_pytorch/transformers_replace/* .venv/lib/python3.11/site-packages/transformers/
-   ```
+## 저장소 구성
 
-This overwrites several files in the transformers library with necessary model changes: 1) supporting AdaRMS, 2) correctly controlling the precision of activations, and 3) allowing the KV cache to be used without being updated.
+| 경로 | 내용 |
+| --- | --- |
+| [`src/openpi/`](src/openpi/) | OpenPI 모델·정책·추론 경로 통합 |
+| [`pruning/`](pruning/) | FFN 구조 프루닝, 체크포인트 복원, CPU 검사 |
+| [`experiments/ffn_layer_sensitivity/`](experiments/ffn_layer_sensitivity/) | 레이어 마스킹, 동일 예산 배분, Holdout 실험 |
+| [`experiments/visionzip/`](experiments/visionzip/) | 토큰 압축, 롤아웃 진단, 시각화 |
+| [`quantization/w8a8/`](quantization/w8a8/) | 내보내기, 로더 검증, 공개 체크포인트 메타데이터 |
+| [`scripts/`](scripts/) · [`examples/libero/`](examples/libero/) | 정책 서버, 벤치마크, 시뮬레이션 클라이언트 |
+| [`docs/`](docs/) | 기술 가이드, 보고 수치의 근거, 재현 조건 |
 
-**WARNING**: With the default uv link mode (hardlink), this will permanently affect the transformers library in your uv cache, meaning the changes will survive reinstallations of transformers and could even propagate to other projects that use transformers. To fully undo this operation, you must run `uv cache clean transformers`.
+## 재현과 검증 범위
 
-### Converting JAX Models to PyTorch
+[OpenPI 설치](README_UPSTREAM.md#installation), [PyTorch 설정 및 변환](README_UPSTREAM.md#pytorch-support), [체크포인트 안내](README_UPSTREAM.md#model-checkpoints)를 먼저 확인합니다. 체크포인트와 동일한 정규화 파일과 토크나이저를 사용해 [Lightweight 서버](docs/pi05_libero_lightweight.md)를 실행할 수 있습니다.
 
-To convert a JAX model checkpoint to PyTorch format:
+통합 전 CPU–T400 및 폐루프 결과의 범위와 통합 코드의 카메라·Pooling·KV Cache·W8A8 CPU 회귀 검사 범위는 각각 문서에 기록했습니다. 통합 `pi05_libero`의 `discrete_state_input=False`와 과거 VisionZip·FFN 민감도 실험의 `True`는 프롬프트 입력을 바꾸므로 재현 시 함께 확인해야 합니다. [검증 범위와 재현 조건](docs/research_evidence.md#검증-범위와-재현-조건)
 
-```bash
-uv run examples/convert_jax_model_to_pytorch.py \
-    --checkpoint_dir /path/to/jax/checkpoint \
-    --config_name <config name> \
-    --output_path /path/to/converted/pytorch/checkpoint
-```
+## 한계
 
-### Running Inference with PyTorch
+LIBERO 성공률은 보고된 태스크와 초기 상태에 한정됩니다. 레이어별 원시값 전체가 없어 민감도 히트맵은 생략했습니다. W8A8의 GPU 가속, 실제 로봇이나 Jetson에서의 성능, 공유용 p15 설정의 완결된 성능 평가는 확인이 필요합니다. 개인별 설계·구현·실험 기여 범위도 별도 확인이 필요합니다. [상세 검증 기록](docs/research_evidence.md)
 
-The PyTorch implementation uses the same API as the JAX version - you only need to change the checkpoint path to point to the converted PyTorch model:
+## 참고 자료와 출처
 
-```python
-from openpi.training import config as _config
-from openpi.policies import policy_config
-from openpi.shared import download
+- Physical Intelligence가 원본 π0.5 모델과 Dense 비교에 사용한 `pi05_libero` 체크포인트를 공개했습니다. [π0.5 연구](https://www.pi.website/blog/pi05) · [OpenPI 기준 버전](https://github.com/Physical-Intelligence/openpi/tree/215abfb217dbac7d5f1273282331b9b1866c0479) · [체크포인트 목록](README_UPSTREAM.md#fine-tuned-models)
+- LIBERO는 폐루프 시뮬레이션 벤치마크이며, 토큰 예시 이미지에도 공개 LIBERO 데이터를 사용했습니다. [LIBERO 프로젝트](https://github.com/Lifelong-Robot-Learning/LIBERO) · [Physical Intelligence LIBERO 데이터셋](https://huggingface.co/datasets/physical-intelligence/libero)
+- Yang 등의 VisionZip(CVPR 2025)을 참고해 SigLIP에 토큰 선택과 병합을 적용했습니다. [논문](https://arxiv.org/abs/2412.04467) · [VisionZip 저장소](https://github.com/JIA-Lab-research/VisionZip)
+- W8A8 경로는 OpenPI-DuQuant를 기반으로 하며 BitBLAS를 외부 런타임으로 사용합니다. 공개 W8A8 체크포인트는 `fatdove`가 배포했습니다. [OpenPI-DuQuant](https://github.com/JingxuanZhang77/openpi_duquant) · [BitBLAS](https://github.com/microsoft/BitBLAS) · [공개 모델 카드](https://huggingface.co/fatdove/pi05-libero-w8a8) · [출처 및 버전 기록](quantization/w8a8/NOTICE.md)
+- VisionZip과 Action Expert의 집계 및 후보별 실험 맥락은 저장소 외부 연구 브리프 `pi05_portfolio_brief.md`의 §5에서 확인했습니다. [문서에 옮긴 실험 조건과 결과](docs/research_evidence.md)
 
-config = _config.get_config("pi05_droid")
-checkpoint_dir = "/path/to/converted/pytorch/checkpoint"
+## 라이선스
 
-# Create a trained policy (automatically detects PyTorch format)
-policy = policy_config.create_trained_policy(config, checkpoint_dir)
+OpenPI에는 [Apache License 2.0](LICENSE)이 적용됩니다. 모델에는 해당 [Gemma 약관](LICENSE_GEMMA.txt)을 참조하세요. W8A8 적용 코드의 출처와 조건은 [OpenPI-DuQuant 라이선스](quantization/w8a8/LICENSE.openpi_duquant) 및 [W8A8 NOTICE](quantization/w8a8/NOTICE.md)에 기록했습니다. 서브모듈에는 [LIBERO](third_party/libero/LICENSE) 및 [ALOHA](third_party/aloha/LICENSE)의 라이선스가 적용됩니다.
 
-# Run inference (same API as JAX)
-action_chunk = policy.infer(example)["actions"]
-```
-
-### Policy Server with PyTorch
-
-The policy server works identically with PyTorch models - just point to the converted checkpoint directory:
-
-```bash
-uv run scripts/serve_policy.py policy:checkpoint \
-    --policy.config=pi05_droid \
-    --policy.dir=/path/to/converted/pytorch/checkpoint
-```
-
-### Finetuning with PyTorch
-
-To finetune a model in PyTorch:
-
-1. Convert the JAX base model to PyTorch format:
-   ```bash
-   uv run examples/convert_jax_model_to_pytorch.py \
-       --config_name <config name> \
-       --checkpoint_dir /path/to/jax/base/model \
-       --output_path /path/to/pytorch/base/model
-   ```
-
-2. Specify the converted PyTorch model path in your config using `pytorch_weight_path`
-
-3. Launch training using one of these modes:
-
-```bash
-# Single GPU training:
-uv run scripts/train_pytorch.py <config_name> --exp_name <run_name> --save_interval <interval>
-
-# Example:
-uv run scripts/train_pytorch.py debug --exp_name pytorch_test
-uv run scripts/train_pytorch.py debug --exp_name pytorch_test --resume  # Resume from latest checkpoint
-
-# Multi-GPU training (single node):
-uv run torchrun --standalone --nnodes=1 --nproc_per_node=<num_gpus> scripts/train_pytorch.py <config_name> --exp_name <run_name>
-
-# Example:
-uv run torchrun --standalone --nnodes=1 --nproc_per_node=2 scripts/train_pytorch.py pi0_aloha_sim --exp_name pytorch_ddp_test
-uv run torchrun --standalone --nnodes=1 --nproc_per_node=2 scripts/train_pytorch.py pi0_aloha_sim --exp_name pytorch_ddp_test --resume
-
-# Multi-Node Training:
-uv run torchrun \
-    --nnodes=<num_nodes> \
-    --nproc_per_node=<gpus_per_node> \
-    --node_rank=<rank_of_node> \
-    --master_addr=<master_ip> \
-    --master_port=<port> \
-    scripts/train_pytorch.py <config_name> --exp_name=<run_name> --save_interval <interval>
-```
-
-### Precision Settings
-
-JAX and PyTorch implementations handle precision as follows:
-
-**JAX:**
-1. Inference: most weights and computations in bfloat16, with a few computations in float32 for stability
-2. Training: defaults to mixed precision: weights and gradients in float32, (most) activations and computations in bfloat16. You can change to full float32 training by setting `dtype` to float32 in the config.
-
-**PyTorch:**
-1. Inference: matches JAX -- most weights and computations in bfloat16, with a few weights converted to float32 for stability
-2. Training: supports either full bfloat16 (default) or full float32. You can change it by setting `pytorch_training_precision` in the config. bfloat16 uses less memory but exhibits higher losses compared to float32. Mixed precision is not yet supported.
-
-With torch.compile, inference speed is comparable between JAX and PyTorch.
-
-## Troubleshooting
-
-We will collect common issues and their solutions here. If you encounter an issue, please check here first. If you can't find a solution, please file an issue on the repo (see [here](CONTRIBUTING.md) for guidelines).
-
-| Issue                                     | Resolution                                                                                                                                                                                   |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uv sync` fails with dependency conflicts | Try removing the virtual environment directory (`rm -rf .venv`) and running `uv sync` again. If issues persist, check that you have the latest version of `uv` installed (`uv self update`). |
-| Training runs out of GPU memory           | Make sure you set `XLA_PYTHON_CLIENT_MEM_FRACTION=0.9` (or higher) before running training to allow JAX to use more GPU memory. You can also use `--fsdp-devices <n>` where `<n>` is your number of GPUs, to enable [fully-sharded data parallelism](https://engineering.fb.com/2021/07/15/open-source/fsdp/), which reduces memory usage in exchange for slower training (the amount of slowdown depends on your particular setup). If you are still running out of memory, you may want to consider disabling EMA.        |
-| Policy server connection errors           | Check that the server is running and listening on the expected port. Verify network connectivity and firewall settings between client and server.                                            |
-| Missing norm stats error when training    | Run `scripts/compute_norm_stats.py` with your config name before starting training.                                                                                                          |
-| Dataset download fails                    | Check your internet connection. For HuggingFace datasets, ensure you're logged in (`huggingface-cli login`).                                                                                 |
-| CUDA/GPU errors                           | Verify NVIDIA drivers are installed correctly. For Docker, ensure nvidia-container-toolkit is installed. Check GPU compatibility. You do NOT need CUDA libraries installed at a system level --- they will be installed via uv. You may even want to try *uninstalling* system CUDA libraries if you run into CUDA issues, since system libraries can sometimes cause conflicts. |
-| Import errors when running examples       | Make sure you've installed all dependencies with `uv sync`. Some examples may have additional requirements listed in their READMEs.                    |
-| Action dimensions mismatch                | Verify your data processing transforms match the expected input/output dimensions of your robot. Check the action space definitions in your policy classes.                                  |
-| Diverging training loss                            | Check the `q01`, `q99`, and `std` values in `norm_stats.json` for your dataset. Certain dimensions that are rarely used can end up with very small `q01`, `q99`, or `std` values, leading to huge states and actions after normalization. You can manually adjust the norm stats as a workaround. |
+> 수정 고지. 루트 README를 연구 포트폴리오로 개편했으며, 공식 OpenPI README 원문은 [README_UPSTREAM.md](README_UPSTREAM.md)에 보존했습니다.

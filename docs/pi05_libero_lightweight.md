@@ -4,7 +4,7 @@ The default lightweight policy uses 15% Gemma language FFN pruning, trailing lan
 
 ## Set up
 
-Use the OpenPI PyTorch setup in the [repository README](../README.md) and the simulation environment in the [LIBERO README](../examples/libero/README.md). Use a local BF16 PyTorch π0.5 LIBERO checkpoint with its normalization assets. Place the OpenPI PaliGemma tokenizer at `big_vision/paligemma_tokenizer.model` inside the OpenPI cache. Set `OPENPI_DATA_HOME` to select the cache directory.
+Use the [OpenPI PyTorch setup](../README_UPSTREAM.md#pytorch-support) and the simulation environment in the [LIBERO README](../examples/libero/README.md). Use a local BF16 PyTorch π0.5 LIBERO checkpoint with its normalization assets. Place the OpenPI PaliGemma tokenizer at `big_vision/paligemma_tokenizer.model` inside the OpenPI cache. Set `OPENPI_DATA_HOME` to select the cache directory.
 
 Build the compact checkpoint in the model environment, from the repository root. Set `DENSE_DIR` to your original checkpoint and `PRUNED_DIR` to a new output directory.
 
