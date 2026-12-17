@@ -55,7 +55,8 @@ def attach_split_sampler(policy, model, final, prefix_info, denoise_device):
         )
         valid = token_mask[0].nonzero()
         language_span = int(valid[-1, 0]) + 1 if valid.numel() else 0
-        vision_tokens = 384 if model.vision_token_pooling == "max" else 512
+        pooling = model.vision_token_pooling
+        vision_tokens = 512 - 128 * (2 if pooling is True else int(pooling in ("avg", "max")))
         language_tokens = language_span if final else tokens.shape[1]
         if prefix.shape[1] != vision_tokens + language_tokens or prefix.dtype != torch.float32:
             raise RuntimeError(f"Unexpected prefix shape or dtype: {prefix.shape}, {prefix.dtype}")

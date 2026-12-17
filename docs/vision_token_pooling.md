@@ -1,6 +1,8 @@
 # Vision token pooling baseline (PyTorch)
 
-`Pi0Config.vision_token_pooling` defaults to `False`. Enable it for the PyTorch
+`Pi0Config.vision_token_pooling` defaults to `"none"`. The boolean value `True`
+enables the all-camera average described here. The `"avg"` and `"max"` modes pool
+only the base camera on PyTorch pi05. Enable the all-camera mode for the PyTorch
 `pi05_libero` model without changing or fine-tuning checkpoint weights:
 
 ```python
