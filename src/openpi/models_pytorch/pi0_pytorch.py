@@ -111,10 +111,11 @@ class PI0Pytorch(nn.Module):
         super().__init__()
         self.config = config
         self.pi05 = config.pi05
-        self.vision_token_pooling = os.environ.get("OPENPI_VISION_TOKEN_POOLING", config.vision_token_pooling)
-        if self.vision_token_pooling not in ("none", "avg", "max"):
+        pooling = os.environ.get("OPENPI_VISION_TOKEN_POOLING", config.vision_token_pooling)
+        self.vision_token_pooling = "none" if pooling is False else pooling
+        if pooling is not True and self.vision_token_pooling not in ("none", "avg", "max"):
             raise ValueError(f"Vision token pooling must be none, avg, or max, got {self.vision_token_pooling!r}")
-        if self.vision_token_pooling != "none" and not self.pi05:
+        if self.vision_token_pooling in ("avg", "max") and not self.pi05:
             raise ValueError("Vision token pooling requires PyTorch pi05")
         if config.pytorch_skip_inactive_images and not self.pi05:
             raise ValueError("pytorch_skip_inactive_images is only supported for PyTorch pi05 models")
@@ -194,7 +195,7 @@ class PI0Pytorch(nn.Module):
     def _preprocess_observation(self, observation, *, train=True, tag_camera_keys=True):
         """Helper method to preprocess observation."""
         observation = _preprocessing.preprocess_observation_pytorch(observation, train=train)
-        if self.vision_token_pooling == "none" or not tag_camera_keys:
+        if self.vision_token_pooling not in ("avg", "max") or not tag_camera_keys:
             images = list(observation.images.values())
         else:
             images = []
@@ -236,9 +237,6 @@ class PI0Pytorch(nn.Module):
         or supply the matching camera names in `image_keys`.
         Inference callers can pass `inference=True` to honor `trim_language_padding`.
         """
-        if self.pi05 and self.config.pytorch_skip_inactive_images:
-            images, img_masks = _filter_inactive_images(images, img_masks)
-
         embs = []
         pad_masks = []
         att_masks = []
@@ -254,7 +252,7 @@ class PI0Pytorch(nn.Module):
             named_cameras = _filter_inactive_images(named_cameras)
         for (img, img_mask), explicit_key in named_cameras:
             camera_key = explicit_key
-            if pooling != "none" and camera_key is None:
+            if pooling in ("avg", "max") and camera_key is None:
                 camera_key = getattr(img, "_openpi_camera_key", None)
                 if camera_key is None:
                     raise ValueError("Vision token pooling requires camera names from preprocessing or image_keys")
@@ -264,13 +262,13 @@ class PI0Pytorch(nn.Module):
 
             img_emb = self._apply_checkpoint(image_embed_func, img)
 
-            if pooling != "none" and camera_key == "base_0_rgb":
+            if pooling is True or (pooling != "none" and camera_key == "base_0_rgb"):
                 bsize, num_patches, embed_dim = img_emb.shape
                 if num_patches != 256:
-                    raise ValueError(f"Vision token pooling requires a 16x16 base grid, got {num_patches} tokens")
+                    raise ValueError(f"Vision token pooling requires a 16x16 grid (256 image tokens), got {num_patches}")
                 # The projected SigLIP patch grid is row-major. Reduce across horizontal pairs.
                 pairs = img_emb.reshape(bsize, 16, 8, 2, embed_dim)
-                pooled = pairs.mean(dim=3) if pooling == "avg" else pairs.amax(dim=3)
+                pooled = pairs.amax(dim=3) if pooling == "max" else pairs.mean(dim=3)
                 img_emb = pooled.reshape(bsize, 128, embed_dim)
 
             bsize, num_img_embs = img_emb.shape[:2]
@@ -470,8 +468,13 @@ class PI0Pytorch(nn.Module):
         )
 
         prefix_embs, prefix_pad_masks, prefix_att_masks = self.embed_prefix(
-            images, img_masks, lang_tokens, lang_masks,
-            image_keys=_preprocessing.IMAGE_KEYS, inference=True, skip_masked_views=skip_masked_views,
+            images,
+            img_masks,
+            lang_tokens,
+            lang_masks,
+            image_keys=_preprocessing.IMAGE_KEYS,
+            inference=True,
+            skip_masked_views=skip_masked_views,
         )
         prefix_att_2d_masks = make_att_2d_masks(prefix_pad_masks, prefix_att_masks)
         prefix_position_ids = torch.cumsum(prefix_pad_masks, dim=1) - 1

@@ -33,8 +33,8 @@ class Pi0Config(_model.BaseModelConfig):
     discrete_state_input: bool = None  # type: ignore
 
     pytorch_compile_mode: str | None = "max-autotune"
-    # PyTorch pi05 only: pool horizontal neighbors in the base camera's token grid.
-    vision_token_pooling: Literal["none", "avg", "max"] = "none"
+    # avg/max pool the pi05 base camera. True averages every PyTorch camera grid.
+    vision_token_pooling: Literal["none", "avg", "max"] | bool = "none"
     # PyTorch pi05 inference only: remove trailing masked prompt slots at batch size one.
     trim_language_padding: bool = False
     # PyTorch pi05 only: omit cameras whose image mask is False for the entire batch.
