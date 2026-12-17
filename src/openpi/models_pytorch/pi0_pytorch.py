@@ -90,6 +90,22 @@ def _trim_language_padding(tokens, mask):
     return tokens[:, :end], mask[:, :end]
 
 
+@torch.compiler.disable
+def _filter_inactive_images(named_cameras):
+    """Select cameras eagerly so tensor-dependent prefix lengths are not traced.
+
+    Recheck every batch: a camera with any valid image must keep its entire block.
+    On accelerators, collect the small mask reductions in one host transfer. This
+    explicit graph break supports torch.compile with fullgraph=False (the default);
+    changing the active camera layout may compile another prefix graph.
+    """
+    cameras = list(named_cameras)
+    if not cameras:
+        return cameras
+    active = torch.stack([mask.any() for (_, mask), _ in cameras]).tolist()
+    return [camera for camera, keep in zip(cameras, active, strict=True) if keep]
+
+
 class PI0Pytorch(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -100,6 +116,8 @@ class PI0Pytorch(nn.Module):
             raise ValueError(f"Vision token pooling must be none, avg, or max, got {self.vision_token_pooling!r}")
         if self.vision_token_pooling != "none" and not self.pi05:
             raise ValueError("Vision token pooling requires PyTorch pi05")
+        if config.pytorch_skip_inactive_images and not self.pi05:
+            raise ValueError("pytorch_skip_inactive_images is only supported for PyTorch pi05 models")
 
         paligemma_config = _gemma.get_config(config.paligemma_variant)
         action_expert_config = _gemma.get_config(config.action_expert_variant)
@@ -209,7 +227,7 @@ class PI0Pytorch(nn.Module):
         return time.to(dtype=torch.float32, device=device)
 
     def embed_prefix(
-        self, images, img_masks, lang_tokens, lang_masks, *, image_keys=None, inference=False
+        self, images, img_masks, lang_tokens, lang_masks, *, image_keys=None, inference=False, skip_masked_views=False
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Embed images with SigLIP and language tokens with embedding layer to prepare
         for PaliGemma transformer processing.
@@ -218,6 +236,9 @@ class PI0Pytorch(nn.Module):
         or supply the matching camera names in `image_keys`.
         Inference callers can pass `inference=True` to honor `trim_language_padding`.
         """
+        if self.pi05 and self.config.pytorch_skip_inactive_images:
+            images, img_masks = _filter_inactive_images(images, img_masks)
+
         embs = []
         pad_masks = []
         att_masks = []
@@ -229,6 +250,8 @@ class PI0Pytorch(nn.Module):
             named_cameras = ((pair, None) for pair in cameras)
         else:
             named_cameras = zip(cameras, image_keys, strict=True)
+        if skip_masked_views or self.config.pytorch_skip_inactive_images:
+            named_cameras = _filter_inactive_images(named_cameras)
         for (img, img_mask), explicit_key in named_cameras:
             camera_key = explicit_key
             if pooling != "none" and camera_key is None:
@@ -446,15 +469,9 @@ class PI0Pytorch(nn.Module):
             observation, train=False, tag_camera_keys=False
         )
 
-        image_keys = _preprocessing.IMAGE_KEYS
-        if skip_masked_views:
-            # A camera slot is removable only if it is masked for the entire batch.
-            kept = [i for i, mask in enumerate(img_masks) if mask.any()]
-            images = [images[i] for i in kept]
-            img_masks = [img_masks[i] for i in kept]
-            image_keys = tuple(image_keys[i] for i in kept)
         prefix_embs, prefix_pad_masks, prefix_att_masks = self.embed_prefix(
-            images, img_masks, lang_tokens, lang_masks, image_keys=image_keys, inference=True
+            images, img_masks, lang_tokens, lang_masks,
+            image_keys=_preprocessing.IMAGE_KEYS, inference=True, skip_masked_views=skip_masked_views,
         )
         prefix_att_2d_masks = make_att_2d_masks(prefix_pad_masks, prefix_att_masks)
         prefix_position_ids = torch.cumsum(prefix_pad_masks, dim=1) - 1

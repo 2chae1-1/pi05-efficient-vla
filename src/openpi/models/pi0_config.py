@@ -37,6 +37,9 @@ class Pi0Config(_model.BaseModelConfig):
     vision_token_pooling: Literal["none", "avg", "max"] = "none"
     # PyTorch pi05 inference only: remove trailing masked prompt slots at batch size one.
     trim_language_padding: bool = False
+    # PyTorch pi05 only: omit cameras whose image mask is False for the entire batch.
+    # Selection runs eagerly before image embedding, including when using torch.compile.
+    pytorch_skip_inactive_images: bool = False
 
     def __post_init__(self):
         if self.max_token_len is None:
