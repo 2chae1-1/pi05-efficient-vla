@@ -39,7 +39,7 @@ RTX A6000에서 180개 INT8 Linear의 BitBLAS 실행을 확인했습니다. 초�
 ![Action Expert 마스킹의 균일·비균일 배분 RMSE와 후속 구조적 프루닝 성공률. 새 초기 상태의 RMSE는 0.022276 → 0.018416, 후속 성공은 균일 20/24, 비균일 22/24, Dense 24/24입니다.](docs/figures/action-expert-allocation.svg)
 
 - **Gemma 언어 FFN.** 중간 채널을 약 10% 줄인 p10과 Dense 모두 LIBERO-Spatial에서 **7/7** 성공했습니다. [측정 조건](docs/research_evidence.md#통합-이전-cput400-측정)
-- **SigLIP Vision FFN.** 이미지 인코딩은 빨라졌습니다. Gemma 프루닝과 Max Pooling을 더한 구성의 추가 가속은 확인하지 못했습니다. [SigLIP 실험](docs/pi05_libero_vision_ffn.md)
+- **SigLIP Vision FFN.** 이미지 인코딩은 빨라졌습니다. [SigLIP 실험](docs/pi05_libero_vision_ffn.md)
 - **Action Expert FFN.** 민감한 층에 채널을 더 남긴 비균일 배분은 마스킹에서 행동 오차를 줄였습니다. 구조적 프루닝에서는 두 배분 모두 GPU 피크 메모리가 **7.8%** 줄었고, 정책 추론은 Dense보다 길었습니다. [동일 예산 비교](docs/research_evidence.md#레이어-민감도와-action-expert-프루닝)
 
 ### Input Token Optimization
